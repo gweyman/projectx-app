@@ -125,7 +125,7 @@ export default function ReportPage() {
 
       <div style={{ maxWidth: '600px', margin: '0 auto', padding: '32px 20px' }}>
         <h1 style={{ fontSize: '28px', fontWeight: 900, color: 'white', marginBottom: '4px' }}>Session Report</h1>
-        <p style={{ fontSize: '13px', color: '#888', marginBottom: '32px' }}>{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} · {dayLabel(today.day_type)}</p>
+        <p style={{ fontSize: '13px', color: '#888', marginBottom: '32px' }}>{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} · {dayLabel(today.day_type, today.slot_number, profile?.days_per_week)}</p>
 
         <Card>
           <SecTitle>01 — What You Threw</SecTitle>

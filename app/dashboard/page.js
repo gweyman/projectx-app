@@ -3,7 +3,7 @@
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { TYPE_COLORS, sorenessColor, getPhaseColor, getSessionTypeColor } from '@/lib/colors';
-import { dayLabel, isRestSlot, targetList, postJson } from '@/lib/dayTypes';
+import { dayLabel, shortDayLabel, isRestSlot, targetList, postJson } from '@/lib/dayTypes';
 import { useState } from 'react';
 import Link from 'next/link';
 
@@ -106,7 +106,7 @@ export default function DashboardPage() {
       ) : !checked ? (
         <Card accent={todayColor}>
           <Label>Before you throw</Label>
-          <div style={{ fontSize: '26px', fontWeight: 900, color: 'white', marginBottom: '6px' }}>{dayLabel(today.day_type)}</div>
+          <div style={{ fontSize: '26px', fontWeight: 900, color: 'white', marginBottom: '6px' }}>{dayLabel(today.day_type, today.slot_number, profile.days_per_week)}</div>
           <p style={{ fontSize: '13px', color: '#aaa', margin: '0 0 16px' }}>
             How sore is your arm right now? Your session is adjusted to your answer.
           </p>
@@ -129,7 +129,7 @@ export default function DashboardPage() {
       ) : (
         <Card accent={todayColor}>
           <Label>Today's Session</Label>
-          <div style={{ fontSize: '26px', fontWeight: 900, color: 'white', marginBottom: '12px' }}>{dayLabel(today.day_type)}</div>
+          <div style={{ fontSize: '26px', fontWeight: 900, color: 'white', marginBottom: '12px' }}>{dayLabel(today.day_type, today.slot_number, profile.days_per_week)}</div>
           {adjusted?.message && (
             <div style={{ fontSize: '13px', color: '#f59e0b', marginBottom: '14px', lineHeight: 1.5 }}>{adjusted.message}</div>
           )}
@@ -165,7 +165,7 @@ export default function DashboardPage() {
                 </div>
                 <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: isOff ? 'transparent' : color, border: isOff ? '1px solid #666' : 'none', margin: '0 auto 6px' }} />
                 <div style={{ fontSize: '9px', color: isOff ? '#666' : '#bbb', lineHeight: 1.3 }}>
-                  {isOff ? '—' : dayLabel(s.day_type).split(' ')[0]}
+                  {isOff ? '—' : shortDayLabel(s.day_type, s.slot_number, profile.days_per_week)}
                 </div>
                 {/* Only today and tomorrow carry numbers; later slots are labels only. */}
                 {s.status === 'projected' && <div style={{ fontSize: '8px', color: '#666', marginTop: '2px' }}>TBD</div>}

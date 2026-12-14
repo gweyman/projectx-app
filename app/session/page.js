@@ -64,7 +64,7 @@ export default function SessionPage() {
               <div style={{ fontSize: '11px', color: '#ddd', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '8px' }}>
                 {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
               </div>
-              <h1 style={{ fontSize: '36px', fontWeight: 900, color: 'white', margin: 0 }}>{dayLabel(today.day_type)}</h1>
+              <h1 style={{ fontSize: '36px', fontWeight: 900, color: 'white', margin: 0 }}>{dayLabel(today.day_type, today.slot_number, profile?.days_per_week)}</h1>
             </div>
 
             {today.soreness_adjustment?.message && (
