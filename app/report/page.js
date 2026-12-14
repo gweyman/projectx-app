@@ -1,7 +1,9 @@
 'use client';
 
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
+import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { sorenessColor, rpeColor } from '@/lib/colors';
+import { dayLabel, isRestSlot, targetList, postJson } from '@/lib/dayTypes';
 import { useState } from 'react';
 import Link from 'next/link';
 
@@ -38,15 +40,63 @@ function SecTitle({ children }) {
 }
 
 export default function ReportPage() {
-  const { loading } = useRequireAuth();
-  if (loading) return null;
-
+  const { user, loading: authLoading } = useRequireAuth();
+  const { loading, profile, today } = useAthleteData(user?.id);
   const [form, setForm] = useState({ velocity: '', distance: '', throwCount: '', soreness: null, rpe: null, fatigue: null, hitTarget: '', feelRating: '', painFlag: '', notes: '' });
   const [submitted, setSubmitted] = useState(false);
+  const [result, setResult] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+
+  if (authLoading || loading) return null;
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
-  const canSubmit = form.soreness && form.rpe && form.fatigue && form.hitTarget;
+  // Pain answer is required: a skipped pain question must never read as "no pain".
+  const canSubmit = !saving && form.soreness && form.rpe && form.fatigue && form.painFlag;
   const flagged = form.soreness >= 7 || form.painFlag === 'yes';
+  const targets = targetList(today);
+  const reportable = profile?.program_ready && today && !isRestSlot(today) && today.pre_soreness != null;
+
+  async function submit() {
+    if (!canSubmit) return;
+    setSaving(true);
+    setSubmitError(null);
+    try {
+      const extra = [form.feelRating && `Felt: ${form.feelRating}`, form.hitTarget && `Self-rated target: ${form.hitTarget}`].filter(Boolean).join(' · ');
+      const res = await postJson('/api/session/report', {
+        sessionId: today.id,
+        actualVelocity: form.velocity,
+        actualDistance: form.distance,
+        throwCount: form.throwCount,
+        soreness: form.soreness,
+        rpe: form.rpe,
+        fatigue: form.fatigue,
+        painFlag: form.painFlag === 'yes',
+        notes: [extra, form.notes].filter(Boolean).join('\n'),
+      });
+      setResult(res);
+      setSubmitted(true);
+    } catch (e) {
+      setSubmitError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!reportable) {
+    return (
+      <div style={{ minHeight: '100vh', backgroundColor: '#0c0c0c', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', fontFamily: 'system-ui, sans-serif', color: '#ccc', textAlign: 'center' }}>
+        <div>
+          <p style={{ marginBottom: '20px' }}>
+            {!profile?.program_ready ? 'Your program isn\'t set up yet.' : 'There\'s no session to report right now. Do your check-in on the dashboard first.'}
+          </p>
+          <Link href={profile?.program_ready ? '/dashboard' : '/onboarding'} style={{ display: 'inline-block', padding: '12px 32px', backgroundColor: '#e03d2d', color: 'white', borderRadius: '6px', fontSize: '13px', fontWeight: 700, textDecoration: 'none' }}>
+            {profile?.program_ready ? 'BACK TO DASHBOARD' : 'FINISH SETUP'}
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (submitted) {
     return (
@@ -55,7 +105,7 @@ export default function ReportPage() {
           <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: flagged ? '#7c2020' : '#14532d', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px', fontSize: '24px' }}>{flagged ? '⚠' : '✓'}</div>
           <div style={{ fontSize: '32px', fontWeight: 900, color: 'white', letterSpacing: '0.04em', marginBottom: '12px' }}>SESSION LOGGED.</div>
           <p style={{ fontSize: '14px', color: flagged ? '#f59e0b' : '#555', lineHeight: 1.6, marginBottom: '24px' }}>
-            {flagged ? "Your soreness or pain levels are elevated. Tomorrow's session has been adjusted. Rest up." : "Good work. Your data has been recorded and your next session has been updated."}
+            {result?.messages?.length ? result.messages.join(' ') : flagged ? "Your soreness or pain levels are elevated. Your next session has been adjusted. Rest up." : "Good work. Your data has been recorded and your next session has been updated."}
           </p>
           <Link href="/dashboard" style={{ display: 'inline-block', padding: '12px 32px', backgroundColor: '#e03d2d', color: 'white', borderRadius: '6px', fontSize: '13px', fontWeight: 700, textDecoration: 'none', letterSpacing: '0.05em' }}>
             BACK TO DASHBOARD
@@ -75,7 +125,7 @@ export default function ReportPage() {
 
       <div style={{ maxWidth: '600px', margin: '0 auto', padding: '32px 20px' }}>
         <h1 style={{ fontSize: '28px', fontWeight: 900, color: 'white', marginBottom: '4px' }}>Session Report</h1>
-        <p style={{ fontSize: '13px', color: '#555', marginBottom: '32px' }}>Wednesday, June 4 · Light Catch · 60% intent</p>
+        <p style={{ fontSize: '13px', color: '#888', marginBottom: '32px' }}>{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} · {dayLabel(today.day_type)}</p>
 
         <Card>
           <SecTitle>01 — What You Threw</SecTitle>
@@ -127,8 +177,8 @@ export default function ReportPage() {
         </Card>
 
         <Card>
-          <SecTitle>03 — Did You Hit the Target?</SecTitle>
-          <div style={{ fontSize: '13px', color: '#ccc', marginBottom: '8px' }}>Target: 90–120 ft at 60% intent <span style={{ color: '#e03d2d' }}>*</span></div>
+          <SecTitle>03 — How Did It Go?</SecTitle>
+          <div style={{ fontSize: '13px', color: '#ccc', marginBottom: '8px' }}>Target: {targets.map(([k, v]) => `${k} ${v}`).join(' · ') || 'see your session'}</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '20px' }}>
             {[['yes','Yes — hit the target'],['close','Close — within range but not quite'],['no','No — fell short'],['over','Went over — felt too easy, pushed further']].map(([v,l]) => (
               <RadioOpt key={v} label={l} value={v} selected={form.hitTarget === v} onSelect={v => set('hitTarget', v)} />
@@ -144,7 +194,7 @@ export default function ReportPage() {
 
         <Card>
           <SecTitle>04 — Any Pain?</SecTitle>
-          <div style={{ fontSize: '13px', color: '#ccc', marginBottom: '4px' }}>Any sharp pain, popping, or discomfort?</div>
+          <div style={{ fontSize: '13px', color: '#ccc', marginBottom: '4px' }}>Any sharp pain, popping, or discomfort? <span style={{ color: '#e03d2d' }}>*</span></div>
           <div style={{ fontSize: '11px', color: '#444', marginBottom: '10px' }}>Soreness is normal. Pain is different. Be honest.</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {[['no','No — just normal soreness'],['yes','Yes — something felt off']].map(([v,l]) => (
@@ -164,9 +214,10 @@ export default function ReportPage() {
           <textarea placeholder="Mechanics felt off, weather, cut it short, equipment issues..." value={form.painFlag !== 'yes' ? form.notes : ''} onChange={e => set('notes', e.target.value)} style={{ width: '100%', padding: '10px 12px', backgroundColor: '#111', border: '1px solid #222', borderRadius: '6px', fontSize: '13px', color: 'white', outline: 'none', resize: 'vertical', minHeight: '80px', boxSizing: 'border-box', fontFamily: 'system-ui, sans-serif' }} />
         </Card>
 
-        {!canSubmit && <div style={{ fontSize: '12px', color: '#444', textAlign: 'center', marginBottom: '12px' }}>Fill in the required fields above to submit.</div>}
-        <button type="button" onClick={() => canSubmit && setSubmitted(true)} style={{ width: '100%', padding: '16px', fontSize: '15px', fontWeight: 900, letterSpacing: '0.1em', textTransform: 'uppercase', backgroundColor: '#e03d2d', color: 'white', border: 'none', borderRadius: '8px', cursor: canSubmit ? 'pointer' : 'not-allowed', opacity: canSubmit ? 1 : 0.3 }}>
-          Submit Session Report
+        {!canSubmit && !saving && <div style={{ fontSize: '12px', color: '#888', textAlign: 'center', marginBottom: '12px' }}>Fill in soreness, RPE, fatigue and the pain question to submit.</div>}
+        {submitError && <div style={{ fontSize: '13px', color: '#f87171', textAlign: 'center', marginBottom: '12px' }}>{submitError}</div>}
+        <button type="button" onClick={submit} style={{ width: '100%', padding: '16px', fontSize: '15px', fontWeight: 900, letterSpacing: '0.1em', textTransform: 'uppercase', backgroundColor: '#e03d2d', color: 'white', border: 'none', borderRadius: '8px', cursor: canSubmit ? 'pointer' : 'not-allowed', opacity: canSubmit ? 1 : 0.3 }}>
+          {saving ? 'Saving…' : 'Submit Session Report'}
         </button>
       </div>
     </div>

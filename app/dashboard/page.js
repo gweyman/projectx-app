@@ -1,135 +1,219 @@
 'use client';
 
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
+import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { TYPE_COLORS, sorenessColor, getPhaseColor, getSessionTypeColor } from '@/lib/colors';
+import { dayLabel, isRestSlot, targetList, postJson } from '@/lib/dayTypes';
 import { useState } from 'react';
 import Link from 'next/link';
 
-const ATHLETE = {
-  name: 'Gavin',
-  phase: 'buildup',
-  weekInPhase: 2,
-  velocity: 84,
-  lastSoreness: 2,
-};
-
-const WEEK = [
-  { day: 'MON', date: 'Jun 2',  type: 'moderate',    label: 'Moderate',    status: 'done' },
-  { day: 'TUE', date: 'Jun 3',  type: 'off',         label: 'Off',         status: 'done' },
-  { day: 'WED', date: 'Jun 4',  type: 'light_catch', label: 'Light Catch', status: 'today' },
-  { day: 'THU', date: 'Jun 5',  type: 'off',         label: 'Off',         status: 'upcoming' },
-  { day: 'FRI', date: 'Jun 6',  type: 'moderate',    label: 'Moderate',    status: 'upcoming' },
-  { day: 'SAT', date: 'Jun 7',  type: 'off',         label: 'Off',         status: 'upcoming' },
-  { day: 'SUN', date: 'Jun 8',  type: 'long_toss',   label: 'Long Toss',   status: 'upcoming' },
-];
-
-const TODAY = WEEK.find(d => d.status === 'today');
+const BG = '#3C3C3C';
 
 export default function DashboardPage() {
-  const { loading } = useRequireAuth();
-  const [showSession, setShowSession] = useState(false);
-  const [sorenessLogged, setSorenessLogged] = useState(false);
+  // All hooks first, every render, before any early return.
+  const { user, loading: authLoading } = useRequireAuth();
+  const { loading, error, profile, slots, today, lastSoreness, reload } = useAthleteData(user?.id);
   const [sorenessVal, setSorenessVal] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState(null);
 
-  if (loading) return null;
+  if (authLoading || loading) return null;
 
-  const phase = getPhaseColor(ATHLETE.phase);
-  const todayColor = TODAY ? getSessionTypeColor(TODAY.type) : '#444';
-  const isThrowingDay = TODAY && TODAY.type !== 'off';
+  if (error) {
+    return <Shell><p style={{ color: '#f87171' }}>Couldn't load your program: {error}</p></Shell>;
+  }
+  if (!profile || !profile.program_ready || !today) {
+    return (
+      <Shell>
+        <p style={{ color: '#ccc', marginBottom: '16px' }}>Your program isn't set up yet.</p>
+        <Link href="/onboarding" style={linkBtn('#e03d2d')}>Finish setup →</Link>
+      </Shell>
+    );
+  }
+
+  const phase = getPhaseColor(profile.phase);
+  const rest = isRestSlot(today);
+  const checked = today.pre_soreness != null;
+  const todayColor = getSessionTypeColor(today.day_type);
+  const adjusted = today.soreness_adjustment;
+  const targets = targetList(today);
+  const dateStr = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+  async function submitCheck() {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await postJson('/api/session/pre-check', { sessionId: today.id, soreness: sorenessVal });
+      setSorenessVal(null);
+      await reload();
+    } catch (e) {
+      setActionError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function acknowledgeRest() {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await postJson('/api/session/report', { sessionId: today.id, acknowledgeRest: true });
+      await reload();
+    } catch (e) {
+      setActionError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#3C3C3C', fontFamily: 'system-ui, sans-serif', color: '#f0f0ec' }}>
+    <Shell nav>
+      <div style={{ marginBottom: '32px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px', flexWrap: 'wrap' }}>
+          <h1 style={{ fontSize: '28px', fontWeight: 800, color: 'white', margin: 0 }}>
+            What's up{profile.first_name ? `, ${profile.first_name}` : ''}.
+          </h1>
+          <span style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', backgroundColor: phase.bg, color: phase.accent, border: `1px solid ${phase.accent}22` }}>
+            {phase.label} · Week {profile.week_in_phase ?? 1}
+          </span>
+        </div>
+        <p style={{ fontSize: '14px', color: '#888', margin: 0 }}>
+          {dateStr}
+          {lastSoreness != null && (
+            <> · Last soreness: <span style={{ color: sorenessColor(lastSoreness), fontWeight: 600 }}>{lastSoreness}/10</span></>
+          )}
+        </p>
+      </div>
 
+      {rest ? (
+        <Card center>
+          <div style={{ fontSize: '22px', marginBottom: '8px' }}>🌀</div>
+          <div style={{ fontSize: '16px', fontWeight: 700, color: '#ddd', marginBottom: '4px' }}>Rest Day</div>
+          <div style={{ fontSize: '13px', color: '#999', marginBottom: '16px' }}>
+            {adjusted?.message ?? 'No throwing today. Recovery is part of the program.'}
+          </div>
+          {today.status === 'confirmed' && (
+            <button type="button" disabled={busy} onClick={acknowledgeRest} style={solidBtn('#1b98e0', busy)}>
+              {busy ? 'Saving…' : 'Mark rest day done'}
+            </button>
+          )}
+          {today.status !== 'confirmed' && (
+            <button type="button" disabled={busy} onClick={acknowledgeRest} style={solidBtn('#1b98e0', busy)}>
+              {busy ? 'Saving…' : 'Continue to next session'}
+            </button>
+          )}
+        </Card>
+      ) : !checked ? (
+        <Card accent={todayColor}>
+          <Label>Before you throw</Label>
+          <div style={{ fontSize: '26px', fontWeight: 900, color: 'white', marginBottom: '6px' }}>{dayLabel(today.day_type)}</div>
+          <p style={{ fontSize: '13px', color: '#aaa', margin: '0 0 16px' }}>
+            How sore is your arm right now? Your session is adjusted to your answer.
+          </p>
+          <div style={{ display: 'flex', gap: '5px', marginBottom: '16px' }}>
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setSorenessVal(n)}
+                style={{ flex: 1, padding: '10px 0', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '13px', fontWeight: 700, backgroundColor: sorenessVal === n ? sorenessColor(n) : '#2a2a2a', color: sorenessVal === n ? 'white' : '#aaa' }}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          <button type="button" disabled={!sorenessVal || busy} onClick={submitCheck} style={solidBtn(todayColor, !sorenessVal || busy)}>
+            {busy ? 'Checking…' : 'Check in'}
+          </button>
+        </Card>
+      ) : (
+        <Card accent={todayColor}>
+          <Label>Today's Session</Label>
+          <div style={{ fontSize: '26px', fontWeight: 900, color: 'white', marginBottom: '12px' }}>{dayLabel(today.day_type)}</div>
+          {adjusted?.message && (
+            <div style={{ fontSize: '13px', color: '#f59e0b', marginBottom: '14px', lineHeight: 1.5 }}>{adjusted.message}</div>
+          )}
+          {targets.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${targets.length}, 1fr)`, gap: '10px', marginBottom: '18px' }}>
+              {targets.map(([k, v]) => (
+                <div key={k} style={{ backgroundColor: '#2f2f2f', borderRadius: '8px', padding: '12px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '10px', color: '#888', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '4px' }}>{k}</div>
+                  <div style={{ fontSize: '15px', fontWeight: 800, color: 'white' }}>{v}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          <Link href="/session" style={{ ...linkBtn(todayColor), width: '100%', boxSizing: 'border-box', textAlign: 'center' }}>
+            Start Session →
+          </Link>
+        </Card>
+      )}
+
+      {actionError && <p style={{ color: '#f87171', fontSize: '13px', marginTop: '-8px', marginBottom: '16px' }}>{actionError}</p>}
+
+      <div style={{ marginBottom: '24px' }}>
+        <div style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.15em', textTransform: 'uppercase', color: '#888', marginBottom: '14px' }}>Your Next 7 Sessions</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '6px' }}>
+          {slots.map((s, i) => {
+            const isToday = i === 0;
+            const isOff = s.day_type === 'off';
+            const color = TYPE_COLORS[s.day_type] || '#666';
+            return (
+              <div key={s.id} style={{ borderRadius: '8px', padding: '10px 6px', textAlign: 'center', backgroundColor: BG, border: isToday ? `1px solid ${color}88` : '1px solid #151515', position: 'relative' }}>
+                <div style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '0.1em', color: isToday ? color : '#777', marginBottom: '6px' }}>
+                  {isToday ? 'NOW' : `#${i + 1}`}
+                </div>
+                <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: isOff ? 'transparent' : color, border: isOff ? '1px solid #666' : 'none', margin: '0 auto 6px' }} />
+                <div style={{ fontSize: '9px', color: isOff ? '#666' : '#bbb', lineHeight: 1.3 }}>
+                  {isOff ? '—' : dayLabel(s.day_type).split(' ')[0]}
+                </div>
+                {/* Only today and tomorrow carry numbers; later slots are labels only. */}
+                {s.status === 'projected' && <div style={{ fontSize: '8px', color: '#666', marginTop: '2px' }}>TBD</div>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
+        {[
+          ['Velocity', profile.velocity ?? '—', '#1b98e0'],
+          ['Phase', phase.label, phase.accent],
+          ['Last Soreness', lastSoreness != null ? `${lastSoreness}/10` : '—', lastSoreness != null ? sorenessColor(lastSoreness) : '#888'],
+        ].map(([label, val, color]) => (
+          <div key={label} style={{ backgroundColor: BG, border: '1px solid #151515', borderRadius: '8px', padding: '16px' }}>
+            <div style={{ fontSize: '10px', color: '#888', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '6px' }}>{label}</div>
+            <div style={{ fontSize: '18px', fontWeight: 800, color }}>{val}</div>
+          </div>
+        ))}
+      </div>
+    </Shell>
+  );
+}
+
+function Shell({ children, nav }) {
+  return (
+    <div style={{ minHeight: '100vh', backgroundColor: BG, fontFamily: 'system-ui, sans-serif', color: '#f0f0ec' }}>
       <nav style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 24px', borderBottom: '1px solid #151515' }}>
         <span style={{ fontSize: '20px', fontWeight: 900, letterSpacing: '0.08em', color: '#e03d2d' }}>PX</span>
-        <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-          <span style={{ fontSize: '12px', color: '#444', letterSpacing: '0.05em' }}>DASHBOARD</span>
-          <div style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: '#3C3C3C', border: '1px solid #2a2a2a', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', color: '#666' }}>
-            {ATHLETE.name[0]}
-          </div>
-        </div>
+        {nav && <span style={{ fontSize: '12px', color: '#888', letterSpacing: '0.05em' }}>DASHBOARD</span>}
       </nav>
-
-      <div style={{ maxWidth: '760px', margin: '0 auto', padding: '32px 20px' }}>
-
-        <div style={{ marginBottom: '32px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px', flexWrap: 'wrap' }}>
-            <h1 style={{ fontSize: '28px', fontWeight: 800, color: 'white', margin: 0 }}>
-              What's up, {ATHLETE.name}.
-            </h1>
-            <span style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', backgroundColor: phase.bg, color: phase.accent, border: `1px solid ${phase.accent}22` }}>
-              {phase.label} · Week {ATHLETE.weekInPhase}
-            </span>
-          </div>
-          <p style={{ fontSize: '14px', color: '#555', margin: 0 }}>
-            Wednesday, June 4 · Last soreness: <span style={{ color: sorenessColor(ATHLETE.lastSoreness), fontWeight: 600 }}>{ATHLETE.lastSoreness}/10</span>
-          </p>
-        </div>
-        {isThrowingDay ? (
-          <div style={{ backgroundColor: '#3C3C3C', border: `1px solid ${todayColor}33`, borderLeft: `3px solid ${todayColor}`, borderRadius: '10px', padding: '24px', marginBottom: '24px' }}>
-            <div style={{ fontSize: '10px', letterSpacing: '0.15em', textTransform: 'uppercase', color: '#555', marginBottom: '8px' }}>Today's Session</div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-              <div style={{ fontSize: '26px', fontWeight: 900, color: 'white' }}>{TODAY.label}</div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: '10px', color: '#555', marginBottom: '2px' }}>INTENT</div>
-                <div style={{ fontSize: '24px', fontWeight: 900, color: todayColor }}>60%</div>
-              </div>
-            </div>
-            <div style={{ fontSize: '13px', color: '#666', marginBottom: '20px', fontStyle: 'italic' }}>
-              "Keep it loose. This is a feel day — prioritize arm health and easy mechanics over distance."
-            </div>
-            <Link
-              href="/session"
-              style={{ display: 'block', width: '100%', padding: '14px', textAlign: 'center', backgroundColor: todayColor, color: 'white', borderRadius: '8px', textDecoration: 'none', fontSize: '14px', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', boxSizing: 'border-box' }}
-            >
-              Start Session →
-            </Link>
-          </div>
-        ) : (
-          <div style={{ backgroundColor: '#3C3C3C', border: '1px solid #1a1a1a', borderRadius: '10px', padding: '24px', marginBottom: '24px', textAlign: 'center' }}>
-            <div style={{ fontSize: '22px', marginBottom: '8px' }}>🌀</div>
-            <div style={{ fontSize: '16px', fontWeight: 700, color: '#ddd', marginBottom: '4px' }}>Rest Day</div>
-            <div style={{ fontSize: '13px', color: '#444' }}>No throwing today. Recovery is part of the program.</div>
-          </div>
-        )}
-
-        <div style={{ marginBottom: '24px' }}>
-          <div style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.15em', textTransform: 'uppercase', color: '#444', marginBottom: '14px' }}>This Week</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '6px' }}>
-            {WEEK.map(d => {
-              const isToday = d.status === 'today';
-              const isDone = d.status === 'done';
-              const isOff = d.type === 'off';
-              const color = TYPE_COLORS[d.type] || '#444';
-              return (
-                <div key={d.day} style={{ borderRadius: '8px', padding: '10px 6px', textAlign: 'center', backgroundColor: isToday ? '#3C3C3C' : '#3C3C3C', border: isToday ? `1px solid ${color}55` : '1px solid #151515', opacity: isDone ? 0.45 : 1, position: 'relative' }}>
-                  <div style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '0.1em', color: isToday ? color : '#444', marginBottom: '6px' }}>{d.day}</div>
-                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: isOff ? 'transparent' : color, border: isOff ? '1px solid #2a2a2a' : 'none', margin: '0 auto 6px' }} />
-                  <div style={{ fontSize: '9px', color: isOff ? '#2a2a2a' : isToday ? '#aaa' : '#444', lineHeight: 1.3 }}>
-                    {isOff ? '—' : d.label.split(' ')[0]}
-                  </div>
-                  {isDone && !isOff && <div style={{ position: 'absolute', top: '4px', right: '5px', fontSize: '8px', color: '#22c55e' }}>✓</div>}
-                  {isToday && <div style={{ position: 'absolute', top: '-1px', left: '50%', transform: 'translateX(-50%)', width: '16px', height: '2px', backgroundColor: color, borderRadius: '1px' }} />}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
-          {[
-            ['Velocity', `${ATHLETE.velocity} mph`, '#3b82f6'],
-            ['Phase', phase.label, phase.accent],
-            ['Last Soreness', `${ATHLETE.lastSoreness}/10`, sorenessColor(ATHLETE.lastSoreness)],
-          ].map(([label, val, color]) => (
-            <div key={label} style={{ backgroundColor: '#3C3C3C', border: '1px solid #151515', borderRadius: '8px', padding: '16px' }}>
-              <div style={{ fontSize: '10px', color: '#444', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '6px' }}>{label}</div>
-              <div style={{ fontSize: '18px', fontWeight: 800, color }}>{val}</div>
-            </div>
-          ))}
-        </div>
-
-      </div>
+      <div style={{ maxWidth: '760px', margin: '0 auto', padding: '32px 20px' }}>{children}</div>
     </div>
   );
 }
+
+function Card({ children, accent, center }) {
+  return (
+    <div style={{ backgroundColor: BG, border: `1px solid ${accent ? accent + '33' : '#1a1a1a'}`, borderLeft: accent ? `3px solid ${accent}` : undefined, borderRadius: '10px', padding: '24px', marginBottom: '24px', textAlign: center ? 'center' : 'left' }}>
+      {children}
+    </div>
+  );
+}
+
+function Label({ children }) {
+  return <div style={{ fontSize: '10px', letterSpacing: '0.15em', textTransform: 'uppercase', color: '#888', marginBottom: '8px' }}>{children}</div>;
+}
+
+const linkBtn = (color) => ({ display: 'inline-block', padding: '14px 24px', backgroundColor: color, color: 'white', borderRadius: '8px', textDecoration: 'none', fontSize: '14px', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase' });
+const solidBtn = (color, disabled) => ({ padding: '14px 24px', backgroundColor: color, color: 'white', border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.4 : 1, width: '100%' });
