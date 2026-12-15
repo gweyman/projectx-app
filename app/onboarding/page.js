@@ -4,6 +4,12 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabaseClient';
 import { colors, fonts } from '@/lib/theme';
+import {
+  SEASON_STATUS, SEASON_OPTIONS, SHUTDOWN_OPTIONS, SEASON_END_OPTIONS, GAMES_PER_WEEK_OPTIONS,
+  DAYS_OPTIONS, ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_OPTIONS, RECENCY_OPTIONS,
+  EQUIPMENT_OPTIONS, VELO_PROG_OPTIONS, WEIGHT_AGE_OPTIONS, UNKNOWN, CAGE_ONLY,
+  velocityChoices, pulldownChoices, longTossChoices, missingFields, toProfileUpdate,
+} from '@/lib/intake';
 
 const s = {
   page: { minHeight: '100vh', backgroundColor: colors.black, padding: '40px 16px', fontFamily: fonts.body },
@@ -87,6 +93,16 @@ function Check({ value, label, checked, onToggle }) {
   );
 }
 
+function Dropdown({ value, onChange, children, style }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} style={{ ...s.input, appearance: 'auto', ...style }}>
+      {children}
+    </select>
+  );
+}
+
+function Req() { return <span style={{ color: colors.amber }}>*</span>; }
+
 function SL({ num, title }) {
   return (
     <div style={s.secLabel}>
@@ -101,13 +117,12 @@ export default function OnboardingPage() {
   const supabase = createClient();
 
   const [form, setForm] = useState({
-    firstName: '', lastName: '', age: '', height: '', weight: '', gradYear: '',
+    firstName: '', lastName: '', adultConfirmed: false, healthyConfirmed: false,
     arm: '', position: '', level: '',
-    velocity: '', pulldown: '', innings: '', shutdown: '', longTossDist: '',
-    veloProg: '', weightAge: '', squat: '', bench: '', deadlift: '', pullups: '',
-    armHealth: '', injuryHistory: '', otherLimitations: '',
-    equipment: [], daysPerWeek: '', availableDays: [],
-    goal: '', gameDate: '', gamesPerWeek: '', notes: '',
+    seasonStatus: '', shutdown: '', seasonEnd: '', gamesPerWeek: '', gameDate: '', noSeason: false,
+    velocity: '', pulldown: '', longTossMax: '', longTossRecency: '',
+    daysPerWeek: '', goal: '', equipment: [],
+    veloProg: '', weightAge: '', notes: '',
   });
 
   // Account fields are tracked separately from the athletic questionnaire —
@@ -141,14 +156,23 @@ export default function OnboardingPage() {
     });
   }
 
-  const required = ['arm', 'position', 'level', 'velocity', 'innings', 'shutdown', 'armHealth', 'daysPerWeek', 'goal', 'gameDate'];
-  const filled = required.filter(k => form[k]).length;
-  const pct = Math.round((filled / required.length) * 100);
-
-  const injured = form.armHealth === 'Dealing with something — managed' || form.armHealth === 'Coming back from injury';
+  const TOTAL_REQUIRED = 15;
+  const missing = missingFields(form);
+  const filled = Math.max(0, TOTAL_REQUIRED - missing.length);
+  const required = { length: TOTAL_REQUIRED };
+  const pct = Math.round((filled / TOTAL_REQUIRED) * 100);
+  const inSeason = form.seasonStatus === SEASON_STATUS.IN_SEASON;
+  const shutDown = form.seasonStatus === SEASON_STATUS.SHUT_DOWN;
+  const velo = velocityChoices();
+  const hasLongToss = form.longTossMax && form.longTossMax !== UNKNOWN && form.longTossMax !== CAGE_ONLY;
 
   async function handleSubmit() {
     setSubmitError(null);
+
+    if (missing.length) {
+      setSubmitError('Still needed: ' + missing.map((m) => m.message).join('; ') + '.');
+      return;
+    }
 
     // --- Account validation (skipped when already signed in) ---
     const alreadyIn = signedIn;
@@ -225,38 +249,7 @@ export default function OnboardingPage() {
     // --- Save the questionnaire answers to the auto-created profile row ---
     const { error: profileError } = await supabase
       .from('profiles')
-      .update({
-        first_name: form.firstName || null,
-        last_name: form.lastName || null,
-        age: form.age ? parseInt(form.age, 10) : null,
-        height: form.height || null,
-        weight: form.weight || null,
-        grad_year: form.gradYear || null,
-        arm: form.arm || null,
-        position: form.position || null,
-        level: form.level || null,
-        velocity: form.velocity || null,
-        pulldown: form.pulldown || null,
-        innings: form.innings || null,
-        shutdown: form.shutdown || null,
-        long_toss_dist: form.longTossDist || null,
-        velo_prog: form.veloProg || null,
-        weight_age: form.weightAge || null,
-        squat: form.squat ? parseInt(form.squat, 10) : null,
-        bench: form.bench ? parseInt(form.bench, 10) : null,
-        deadlift: form.deadlift ? parseInt(form.deadlift, 10) : null,
-        pullups: form.pullups ? parseInt(form.pullups, 10) : null,
-        arm_health: form.armHealth || null,
-        injury_history: form.injuryHistory || null,
-        other_limitations: form.otherLimitations || null,
-        equipment: form.equipment,
-        days_per_week: form.daysPerWeek || null,
-        available_days: form.availableDays,
-        goal: form.goal || null,
-        game_date: form.gameDate || null,
-        games_per_week: form.gamesPerWeek || null,
-        notes: form.notes || null,
-      })
+      .update(toProfileUpdate(form))
       .eq('id', userId);
 
     if (profileError) {
@@ -304,9 +297,9 @@ export default function OnboardingPage() {
 
         {/* Header */}
         <div style={s.header}>
-          <div style={s.eyebrow}>Project X — Athlete Setup</div>
-          <div style={s.title}>ONBOARDING QUESTIONNAIRE</div>
-          <p style={s.subtitle}>Answer every section so we can build a program that actually fits you — not a generic template.</p>
+          <div style={s.eyebrow}>TRO — Athlete Setup</div>
+          <div style={s.title}>LET'S BUILD YOUR PROGRAM</div>
+          <p style={s.subtitle}>A few quick choices so we can start your program in the right place.</p>
           <div style={s.progressBar}>
             <div style={{ ...s.progressFill, width: `${pct}%` }} />
           </div>
@@ -323,218 +316,198 @@ export default function OnboardingPage() {
           <div style={s.section}>
             <SL num="01" title="Who You Are" />
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', marginBottom: '16px' }}>
-              {[['firstName','First name','text','First'],['lastName','Last name','text','Last'],['age','Age','number','e.g. 17']].map(([k,l,t,p]) => (
+            <div style={{ ...s.grid2, marginBottom: '20px' }}>
+              {[['firstName','First name'],['lastName','Last name']].map(([k,l]) => (
                 <div key={k}>
-                  <div style={s.fieldLabel}>{l} {['firstName','lastName','age'].includes(k) && <span style={{ color: colors.amber }}>*</span>}</div>
-                  <input type={t} placeholder={p} value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} style={s.input} />
-                </div>
-              ))}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', marginBottom: '20px' }}>
-              {[['height','Height','text',"e.g. 6'1\""],['weight','Weight (lbs)','number','e.g. 185'],['gradYear','Grad year / level','text','e.g. 2026 / HS Jr']].map(([k,l,t,p]) => (
-                <div key={k}>
-                  <div style={s.fieldLabel}>{l}</div>
-                  <input type={t} placeholder={p} value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} style={s.input} />
+                  <div style={s.fieldLabel}>{l} <Req /></div>
+                  <input type="text" value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} style={s.input} />
                 </div>
               ))}
             </div>
 
             <div style={s.qitem}>
-              <div style={s.fieldLabel}>Throwing arm <span style={{ color: colors.amber }}>*</span></div>
+              <div style={s.fieldLabel}>Throwing arm <Req /></div>
               <div style={s.grid2}>
-                {['Right','Left'].map(v => <Radio key={v} name="arm" value={v} label={v} selected={form.arm===v} onSelect={setR} />)}
+                {ARM_OPTIONS.map(v => <Radio key={v} name="arm" value={v} label={v} selected={form.arm===v} onSelect={setR} />)}
               </div>
             </div>
 
             <div style={s.qitem}>
-              <div style={s.fieldLabel}>Primary position <span style={{ color: colors.amber }}>*</span></div>
+              <div style={s.fieldLabel}>Position <Req /></div>
               <div style={s.grid3}>
-                {['Pitcher','Catcher','Infield','Outfield','Two-way','Not sure yet'].map(v => <Radio key={v} name="position" value={v} label={v} selected={form.position===v} onSelect={setR} />)}
+                {POSITION_OPTIONS.map(v => <Radio key={v} name="position" value={v} label={v} selected={form.position===v} onSelect={setR} />)}
               </div>
             </div>
 
             <div style={s.qitem}>
-              <div style={s.fieldLabel}>Highest level played <span style={{ color: colors.amber }}>*</span></div>
+              <div style={s.fieldLabel}>Level <Req /></div>
               <div style={s.grid2}>
-                {['Little League / rec','Travel / club ball','High school JV','High school varsity','JUCO / D3 / NAIA','D1 / D2 college'].map(v => <Radio key={v} name="level" value={v} label={v} selected={form.level===v} onSelect={setR} />)}
+                {LEVEL_OPTIONS.map(v => <Radio key={v} name="level" value={v} label={v} selected={form.level===v} onSelect={setR} />)}
+              </div>
+            </div>
+
+            <div style={{ ...s.qitem, marginBottom: 0 }}>
+              <div style={s.fieldLabel}>Please confirm <Req /></div>
+              <div style={{ display: 'grid', gap: '8px' }}>
+                <Check value="adult" label="I'm 18 or older" checked={form.adultConfirmed} onToggle={() => setR('adultConfirmed', !form.adultConfirmed)} />
+                <Check value="healthy" label="My arm is healthy and I'm cleared to throw" checked={form.healthyConfirmed} onToggle={() => setR('healthyConfirmed', !form.healthyConfirmed)} />
               </div>
             </div>
           </div>
 
           {/* Section 2 */}
           <div style={s.section}>
-            <SL num="02" title="Throwing Background" />
+            <SL num="02" title="Where You Are Right Now" />
 
             <div style={s.qitem}>
-              <div style={s.fieldLabel}>Current pitching velocity (mound) <span style={{ color: colors.amber }}>*</span></div>
-              <div style={s.hint}>Best guess is fine. If you don't pitch, use your best throw from your position.</div>
-              <div style={s.grid3}>
-                {['Under 65 mph','65–74 mph','75–79 mph','80–84 mph','85–89 mph','90+ mph'].map(v => <Radio key={v} name="velocity" value={v} label={v} selected={form.velocity===v} onSelect={setR} />)}
+              <div style={s.fieldLabel}>Which one fits you today? <Req /></div>
+              <div style={{ display: 'grid', gap: '8px' }}>
+                {SEASON_OPTIONS.map(o => <Radio key={o.value} name="seasonStatus" value={o.value} label={o.label} selected={form.seasonStatus===o.value} onSelect={setR} />)}
               </div>
             </div>
 
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Pulldown / max-effort velocity (if known)</div>
-              <div style={s.hint}>Max-effort throws from a run-up, not off a mound. Leave blank if you've never done them.</div>
-              <input type="text" placeholder="e.g. 95 mph, or leave blank" value={form.pulldown} onChange={e => setForm(f => ({ ...f, pulldown: e.target.value }))} style={s.input} />
-            </div>
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Innings / games thrown this past spring + summer? <span style={{ color: colors.amber }}>*</span></div>
-              <div style={s.grid2}>
-                {["I didn't play / was shut down","Light — a few games","Moderate — half a season","Full season (spring + summer)","Heavy — multiple teams"].map(v => <Radio key={v} name="innings" value={v} label={v} selected={form.innings===v} onSelect={setR} />)}
+            {shutDown && (
+              <div style={s.qitem}>
+                <div style={s.fieldLabel}>How long since you last threw? <Req /></div>
+                <div style={s.hint}>Your program starts lighter the longer you have been off.</div>
+                <div style={s.grid3}>
+                  {SHUTDOWN_OPTIONS.map(v => <Radio key={v} name="shutdown" value={v} label={v} selected={form.shutdown===v} onSelect={setR} />)}
+                </div>
               </div>
-            </div>
+            )}
 
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>How long have you been shut down / not throwing? <span style={{ color: colors.amber }}>*</span></div>
-              <div style={s.hint}>This sets your build-up length. Be honest — it directly affects how your program starts.</div>
-              <div style={s.grid2}>
-                {['Still throwing / not shut down','1–2 weeks','3–4 weeks','5–8 weeks','2–3 months','4+ months'].map(v => <Radio key={v} name="shutdown" value={v} label={v} selected={form.shutdown===v} onSelect={setR} />)}
-              </div>
-            </div>
+            {inSeason && (
+              <>
+                <div style={s.qitem}>
+                  <div style={s.fieldLabel}>When does your season end? <Req /></div>
+                  <div style={s.grid3}>
+                    {SEASON_END_OPTIONS.map(v => <Radio key={v} name="seasonEnd" value={v} label={v} selected={form.seasonEnd===v} onSelect={setR} />)}
+                  </div>
+                </div>
+                <div style={s.qitem}>
+                  <div style={s.fieldLabel}>How often do you play?</div>
+                  <div style={s.grid2}>
+                    {GAMES_PER_WEEK_OPTIONS.map(v => <Radio key={v} name="gamesPerWeek" value={v} label={v} selected={form.gamesPerWeek===v} onSelect={setR} />)}
+                  </div>
+                </div>
+              </>
+            )}
 
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Current max long toss distance</div>
-              <div style={s.hint}>How far can you air it out right now? Best estimate is fine.</div>
-              <div style={s.grid3}>
-                {['Under 90 ft','90–120 ft','120–150 ft','150–180 ft','180–220 ft','220 ft+'].map(v => <Radio key={v} name="longTossDist" value={v} label={v} selected={form.longTossDist===v} onSelect={setR} />)}
+            {form.seasonStatus && !inSeason && (
+              <div style={{ ...s.qitem, marginBottom: 0 }}>
+                <div style={s.fieldLabel}>When is your first game? <Req /></div>
+                <div style={s.hint}>We build backwards from this date.</div>
+                <input type="date" disabled={form.noSeason} value={form.gameDate} onChange={e => setForm(f => ({ ...f, gameDate: e.target.value }))} style={{ ...s.input, marginBottom: '8px', opacity: form.noSeason ? 0.4 : 1 }} />
+                <Check value="noSeason" label="No season. Training only" checked={form.noSeason} onToggle={() => setForm(f => ({ ...f, noSeason: !f.noSeason, gameDate: '' }))} />
               </div>
-            </div>
+            )}
           </div>
 
           {/* Section 3 */}
           <div style={s.section}>
-            <SL num="03" title="Training History" />
+            <SL num="03" title="Your Numbers" />
 
             <div style={s.qitem}>
-              <div style={s.fieldLabel}>Have you done a structured velocity program before? <span style={{ color: colors.amber }}>*</span></div>
-              <div style={s.grid2}>
-                {['No — this is my first','Yes — online/PDF program','Yes — with a facility / coach','Yes — multiple programs'].map(v => <Radio key={v} name="veloProg" value={v} label={v} selected={form.veloProg===v} onSelect={setR} />)}
-              </div>
+              <div style={s.fieldLabel}>Top velocity <Req /></div>
+              <div style={s.hint}>Pick your number if you know it. If not, pick the closest range.</div>
+              <Dropdown value={form.velocity} onChange={v => setR('velocity', v)}>
+                <option value="">Choose…</option>
+                <optgroup label="My number">
+                  {velo.exact.map(v => <option key={v} value={v}>{v}</option>)}
+                </optgroup>
+                <optgroup label="I don't know. Closest range">
+                  {velo.ranges.map(v => <option key={v} value={v}>{v}</option>)}
+                </optgroup>
+              </Dropdown>
             </div>
 
             <div style={s.qitem}>
-              <div style={s.fieldLabel}>Weight room training age <span style={{ color: colors.amber }}>*</span></div>
-              <div style={s.hint}>How long have you been seriously lifting — not gym class, but real structured training?</div>
-              <div style={s.grid2}>
-                {['Never / just started','Less than 1 year','1–2 years','3+ years'].map(v => <Radio key={v} name="weightAge" value={v} label={v} selected={form.weightAge===v} onSelect={setR} />)}
-              </div>
+              <div style={s.fieldLabel}>Pulldown velocity</div>
+              <div style={s.hint}>Optional.</div>
+              <Dropdown value={form.pulldown} onChange={v => setR('pulldown', v)}>
+                <option value="">I don't know / haven't tested</option>
+                {pulldownChoices().map(v => <option key={v} value={v}>{v}</option>)}
+              </Dropdown>
             </div>
 
             <div style={s.qitem}>
-              <div style={s.fieldLabel}>Weight room numbers (best lift or recent working set)</div>
-              <div style={s.hint}>Fill in what you know. Leave blank if you don't track these.</div>
-              <div style={s.grid2}>
-                {[['squat','Back squat (lbs)','e.g. 225'],['bench','Bench press (lbs)','e.g. 185'],['deadlift','Deadlift (lbs)','e.g. 275'],['pullups','Max pullups (reps)','e.g. 12']].map(([k,l,p]) => (
-                  <div key={k}>
-                    <div style={{ ...s.fieldLabel, fontSize: '12px', color: '#555' }}>{l}</div>
-                    <input type="number" placeholder={p} value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} style={s.input} />
-                  </div>
-                ))}
-              </div>
+              <div style={s.fieldLabel}>Longest long toss you've thrown <Req /></div>
+              <div style={s.hint}>Your best distance, even if it was a while ago.</div>
+              <Dropdown value={form.longTossMax} onChange={v => setForm(f => ({ ...f, longTossMax: v, longTossRecency: '' }))}>
+                <option value="">Choose…</option>
+                <option value={UNKNOWN}>I don't know</option>
+                <option value={CAGE_ONLY}>Cage only / no space to long toss</option>
+                {longTossChoices().map(d => <option key={d} value={String(d)}>{d} ft</option>)}
+              </Dropdown>
             </div>
+
+            {hasLongToss && (
+              <div style={{ ...s.qitem, marginBottom: 0 }}>
+                <div style={s.fieldLabel}>When did you throw that? <Req /></div>
+                <div style={s.grid3}>
+                  {RECENCY_OPTIONS.map(v => <Radio key={v} name="longTossRecency" value={v} label={v} selected={form.longTossRecency===v} onSelect={setR} />)}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Section 4 */}
           <div style={s.section}>
-            <SL num="04" title="Health & Injuries" />
+            <SL num="04" title="Your Program" />
 
             <div style={s.qitem}>
-              <div style={s.fieldLabel}>Any current arm or shoulder issues? <span style={{ color: colors.amber }}>*</span></div>
-              <div style={s.grid2}>
-                {['Feeling 100% — no issues','Minor soreness, nothing structural','Dealing with something — managed','Coming back from injury'].map(v => <Radio key={v} name="armHealth" value={v} label={v} selected={form.armHealth===v} onSelect={setR} />)}
+              <div style={s.fieldLabel}>Days per week you can throw <Req /></div>
+              <div style={s.hint}>Pick the number you can stick to. Your week is built around it.</div>
+              <div style={s.grid3}>
+                {DAYS_OPTIONS.map(v => <Radio key={v} name="daysPerWeek" value={v} label={v} selected={form.daysPerWeek===v} onSelect={setR} />)}
               </div>
-              {injured && <div style={s.flagNote}>Please describe your injury or current issue below. Your program will be adjusted accordingly.</div>}
             </div>
 
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Previous arm, shoulder, or elbow injuries</div>
-              <div style={s.hint}>Include surgeries, UCL issues, labrum, rotator cuff. Write "none" if you're clean.</div>
-              <textarea placeholder='e.g. UCL sprain right elbow 2022, 6 weeks rest. Or: none.' value={form.injuryHistory} onChange={e => setForm(f => ({ ...f, injuryHistory: e.target.value }))} style={s.textarea} />
-            </div>
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Any other physical limitations?</div>
-              <textarea placeholder="e.g. lower back tightness, hip issue. Write 'none' if nothing." value={form.otherLimitations} onChange={e => setForm(f => ({ ...f, otherLimitations: e.target.value }))} style={s.textarea} />
+            <div style={{ ...s.qitem, marginBottom: 0 }}>
+              <div style={s.fieldLabel}>Main goal <Req /></div>
+              <div style={{ display: 'grid', gap: '8px' }}>
+                {GOAL_OPTIONS.map(v => <Radio key={v} name="goal" value={v} label={v} selected={form.goal===v} onSelect={setR} />)}
+              </div>
             </div>
           </div>
 
           {/* Section 5 */}
           <div style={s.section}>
-            <SL num="05" title="Equipment & Availability" />
+            <SL num="05" title="Optional" />
+            <div style={s.hint}>Skip any of these. They help us improve TRO.</div>
 
             <div style={s.qitem}>
-              <div style={s.fieldLabel}>Equipment you have regular access to <span style={{ color: colors.amber }}>*</span></div>
-              <div style={s.hint}>Select all that apply.</div>
+              <div style={s.fieldLabel}>Equipment you have regular access to</div>
               <div style={s.grid2}>
-                {['Radar gun','Pitching mound','200+ ft of open space','Throwing net / wall','Plyo balls','Weighted balls','Resistance bands','Foam roller / lacrosse ball','Weight room access','Catching partner'].map(v => (
+                {EQUIPMENT_OPTIONS.map(v => (
                   <Check key={v} value={v} label={v} checked={form.equipment.includes(v)} onToggle={v => togArr('equipment', v)} />
                 ))}
               </div>
             </div>
 
             <div style={s.qitem}>
-              <div style={s.fieldLabel}>Days per week you can throw <span style={{ color: colors.amber }}>*</span></div>
-              <div style={s.hint}>Be realistic — this is what your weekly template is built around.</div>
-              <div style={s.grid3}>
-                {['3 days','4 days','5 days','6 days','7 days','It varies'].map(v => <Radio key={v} name="daysPerWeek" value={v} label={v} selected={form.daysPerWeek===v} onSelect={setR} />)}
-              </div>
-            </div>
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Which days are you typically available?</div>
-              <div style={s.grid7}>
-                {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day => {
-                  const checked = form.availableDays.includes(day);
-                  return (
-                    <button key={day} type="button" onClick={() => togArr('availableDays', day)} style={{ ...optBtn(checked), flexDirection: 'column', gap: '6px', padding: '10px 4px', alignItems: 'center', justifyContent: 'center' }}>
-                      <span style={sq(checked)} />
-                      <span style={{ fontSize: '11px' }}>{day}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Section 6 */}
-          <div style={s.section}>
-            <SL num="06" title="Program Goal & Timeline" />
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Main goal right now <span style={{ color: colors.amber }}>*</span></div>
+              <div style={s.fieldLabel}>Have you done a velocity program before?</div>
               <div style={s.grid2}>
-                {['Build up arm — ramp-up from time off','Velocity development — add mph','In-season maintenance — stay healthy','Bullpen development — improve on mound'].map(v => <Radio key={v} name="goal" value={v} label={v} selected={form.goal===v} onSelect={setR} />)}
+                {VELO_PROG_OPTIONS.map(v => <Radio key={v} name="veloProg" value={v} label={v} selected={form.veloProg===v} onSelect={setR} />)}
               </div>
             </div>
 
             <div style={s.qitem}>
-              <div style={s.fieldLabel}>When is your first game / season start? <span style={{ color: colors.amber }}>*</span></div>
-              <div style={s.hint}>This drives how many weeks you have for each phase.</div>
+              <div style={s.fieldLabel}>How long have you lifted weights?</div>
               <div style={s.grid2}>
-                {['Less than 3 weeks away','3–5 weeks away','6–8 weeks away','9–12 weeks away','3–4 months away','No season / training only'].map(v => <Radio key={v} name="gameDate" value={v} label={v} selected={form.gameDate===v} onSelect={setR} />)}
+                {WEIGHT_AGE_OPTIONS.map(v => <Radio key={v} name="weightAge" value={v} label={v} selected={form.weightAge===v} onSelect={setR} />)}
               </div>
             </div>
 
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Games per week during your season?</div>
-              <div style={s.grid3}>
-                {['1 game/week','2 games/week','3+ games/week','Tournament weekends','Varies / no season'].map(v => <Radio key={v} name="gamesPerWeek" value={v} label={v} selected={form.gamesPerWeek===v} onSelect={setR} />)}
-              </div>
-            </div>
-
-            <div style={s.qitem}>
+            <div style={{ ...s.qitem, marginBottom: 0 }}>
               <div style={s.fieldLabel}>Anything else we should know?</div>
-              <textarea placeholder="Personal goals, concerns, previous program frustrations..." value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} style={{ ...s.textarea, minHeight: '100px' }} />
+              <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} style={s.textarea} />
             </div>
           </div>
 
-          {/* Section 7 — Account creation, folded into the end of onboarding */}
+          {/* Section 6 — Account creation, folded into the end of onboarding */}
           <div style={{ ...s.section, borderBottom: 'none' }}>
-            <SL num="07" title="Create Your Account" />
+            <SL num="06" title="Create Your Account" />
             <div style={s.hint}>This is what you'll use to log back in and see your program.</div>
 
             {signedIn ? (
