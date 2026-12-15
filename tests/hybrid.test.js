@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { setup, current, slot, playDay } from './helpers';
+import { setup, slot, playDay } from './helpers';
 
 // Play until `lastSlot` has been completed. `rule(slotNumber)` gives per-slot inputs.
 async function run(lastSlot, rule = () => ({})) {

@@ -38,7 +38,6 @@ const s = {
   submitArea: { backgroundColor: '#111', border: '1px solid #222', borderTop: 'none', borderRadius: '0 0 12px 12px', padding: '24px 32px' },
   submitBtn: { width: '100%', minHeight: '52px', padding: '14px', fontFamily: fonts.display, fontSize: '22px', fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', backgroundColor: colors.blue, color: 'white', border: `2px solid ${colors.white}`, borderRadius: '4px', cursor: 'pointer' },
   submitNote: { fontSize: '11px', color: '#444', textAlign: 'center', marginTop: '10px' },
-  flagNote: { marginTop: '10px', padding: '10px 14px', backgroundColor: '#2a1a00', border: '1px solid #5a3a00', borderRadius: '6px', fontSize: '12px', color: '#f0a020', lineHeight: 1.5 },
   errorNote: { marginTop: '16px', padding: '12px 16px', backgroundColor: '#2b0d0d', border: '1px solid #5a1a1a', borderRadius: '6px', fontSize: '12px', color: '#ef4444', lineHeight: 1.5 },
   success: { minHeight: '100vh', backgroundColor: colors.black, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' },
   successInner: { textAlign: 'center', maxWidth: '400px' },
@@ -159,7 +158,6 @@ export default function OnboardingPage() {
   const TOTAL_REQUIRED = 15;
   const missing = missingFields(form);
   const filled = Math.max(0, TOTAL_REQUIRED - missing.length);
-  const required = { length: TOTAL_REQUIRED };
   const pct = Math.round((filled / TOTAL_REQUIRED) * 100);
   const inSeason = form.seasonStatus === SEASON_STATUS.IN_SEASON;
   const shutDown = form.seasonStatus === SEASON_STATUS.SHUT_DOWN;
@@ -304,7 +302,7 @@ export default function OnboardingPage() {
             <div style={{ ...s.progressFill, width: `${pct}%` }} />
           </div>
           <div style={s.progressLabels}>
-            <span style={s.progressText}>{filled} of {required.length} required</span>
+            <span style={s.progressText}>{filled} of {TOTAL_REQUIRED} required</span>
             <span style={s.progressText}>{pct}% complete</span>
           </div>
         </div>
@@ -413,7 +411,7 @@ export default function OnboardingPage() {
               <Dropdown value={form.velocity} onChange={v => setR('velocity', v)}>
                 <option value="">Choose…</option>
                 <option value={UNKNOWN}>I don't know</option>
-                {velo.exact.map(v => <option key={v} value={v}>{v}</option>)}
+                {velo.map(v => <option key={v} value={v}>{v}</option>)}
               </Dropdown>
             </div>
 

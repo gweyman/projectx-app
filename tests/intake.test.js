@@ -81,8 +81,7 @@ describe('engine accepts every intake answer', () => {
     expect(SLOT_COUNT_MAP['2 days']).toBe(2);
   });
   it('every velocity choice parses to a number', () => {
-    const { exact, ranges } = velocityChoices();
-    for (const v of [...exact, ...ranges]) expect(parseIntakeVelocity(v), v).toBeGreaterThan(0);
+    for (const v of velocityChoices()) expect(parseIntakeVelocity(v), v).toBeGreaterThan(0);
     expect(parseIntakeVelocity('87 mph')).toBe(87);
   });
   it('long toss choices step by 10 ft', () => {

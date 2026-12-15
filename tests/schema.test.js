@@ -1,0 +1,23 @@
+import { describe, it, expect } from 'vitest';
+import { toProfileUpdate } from '@/lib/intake';
+
+// Columns of public.profiles in Supabase project "PX 2.0" (checked 2026-12-15).
+// If a column is added or removed in Supabase, update this list.
+const PROFILE_COLUMNS = new Set('id,first_name,last_name,age,height,weight,grad_year,arm,position,level,velocity,pulldown,innings,shutdown,long_toss_dist,velo_prog,weight_age,squat,bench,deadlift,pullups,arm_health,injury_history,other_limitations,equipment,days_per_week,available_days,goal,game_date,games_per_week,notes,created_at,updated_at,program,program_ready,phase,week_in_phase,current_slot_number,last_deload_at,soreness_streak,subscription_status,beta_expires_at,season_status,season_end,adult_confirmed,healthy_confirmed,long_toss_max_ft,long_toss_max_recency,top_velocity_mph'.split(','));
+
+const full = {
+  firstName: 'Jake', lastName: 'Smith', adultConfirmed: true, healthyConfirmed: true,
+  arm: 'Right', position: 'Pitcher', level: 'High school varsity',
+  seasonStatus: 'shut_down', shutdown: '2 weeks', seasonEnd: '', gamesPerWeek: '', gameDate: '2027-03-14', noSeason: false,
+  velocity: '87 mph', pulldown: '90 mph', longTossMax: '220', longTossRecency: 'Last 4 weeks',
+  daysPerWeek: '4 days', goal: 'Velocity development — add mph', equipment: ['Radar gun'],
+  veloProg: 'No — this is my first', weightAge: '1–2 years', notes: 'hi',
+};
+
+describe('intake only writes real profile columns', () => {
+  it('every key in the update exists in the database table', () => {
+    for (const f of [full, { ...full, seasonStatus: 'in_season', seasonEnd: '6–8 weeks', gamesPerWeek: '2 games/week' }]) {
+      for (const k of Object.keys(toProfileUpdate(f))) expect(PROFILE_COLUMNS.has(k), `profiles has no column "${k}"`).toBe(true);
+    }
+  });
+});
