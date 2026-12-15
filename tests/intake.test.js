@@ -129,3 +129,18 @@ describe('plans built from the new answers', () => {
     expect(slot(b.tables, 1).target_velocity).toBeGreaterThan(slot(a.tables, 1).target_velocity);
   });
 });
+
+describe('shut down a while: everyone starts light, however good they are', () => {
+  it('3+ weeks off opens Moderate at 60 ft for a 95 mph athlete and a no-numbers athlete alike', async () => {
+    for (const shutdown of ['3–4 weeks', '5–8 weeks', '2–3 months', '4+ months']) {
+      const star = await setup({ shutdown, velocity: '95 mph', level: 'D1 / D2 college' });
+      const unknown = await setup({ shutdown, velocity: null, pulldown: null, level: 'D1 / D2 college' });
+      expect(slot(star.tables, 1).target_distance, shutdown).toBe(60);
+      expect(slot(unknown.tables, 1).target_distance, shutdown).toBe(60);
+    }
+  });
+  it('a long shutdown defers Long Toss for a strong athlete too', async () => {
+    const { tables } = await setup({ shutdown: '4+ months', velocity: '95 mph' });
+    expect(tables.sessions.filter((s) => s.day_type === 'long_toss')).toHaveLength(0);
+  });
+});
