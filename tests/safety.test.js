@@ -54,6 +54,9 @@ describe('pre-session soreness ladder', () => {
     expect((await adjusted(7)).after.day_type).toBe('recovery');
   });
   it('9-10 become Off', async () => {
-    expect((await adjusted(9)).after.day_type).toBe('off');
+    const { after } = await adjusted(9);
+    expect(after.day_type).toBe('off');
+    expect(after.soreness_adjustment.message).toMatch(/too sore to throw/i);
+    expect(after.soreness_adjustment.message).not.toMatch(/dialed back/i);
   });
 });
