@@ -55,7 +55,9 @@ export default function DashboardPage() {
   const adjusted = today.soreness_adjustment;
   const todayDate = slotDate(today, 0);
   const todayLine = `TODAY · ${WEEKDAY_SHORT[todayDate.getDay()]} ${MONTHS[todayDate.getMonth()]} ${todayDate.getDate()}`;
-  const week = slots.slice(0, 7);
+  // Only today and the next two slots: targets are set two slots ahead, so
+  // anything further out would be a guess that changes with how sessions go.
+  const week = slots.slice(0, 3);
 
   async function acknowledgeRest() {
     setBusy(true);
@@ -102,8 +104,8 @@ export default function DashboardPage() {
       {actionError && <p style={{ margin: 0, fontSize: '14px', color: colors.error }}>{actionError}</p>}
 
       <div style={{ ...box, padding: '16px 14px 14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div style={{ ...label, paddingLeft: '2px' }}>This week</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: '4px' }}>
+        <div style={{ ...label, paddingLeft: '2px' }}>Next 3 days</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
           {week.map((s, i) => {
             const d = slotDate(s, i);
             const isToday = i === 0;
@@ -116,14 +118,14 @@ export default function DashboardPage() {
                   backgroundColor: isToday ? colors.white : colors.black,
                   border: `1px solid ${isToday ? colors.white : colors.edge}`,
                   borderRadius: '4px',
-                  padding: '9px 0 8px',
+                  padding: '12px 0 11px',
                   textAlign: 'center',
                 }}
               >
-                <div style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '11px', whiteSpace: 'nowrap', color: isToday ? '#3A3F4A' : colors.muted }}>
+                <div style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '13px', whiteSpace: 'nowrap', color: isToday ? '#3A3F4A' : colors.muted }}>
                   {d.getDate()} {WEEKDAY_SHORT[d.getDay()]}
                 </div>
-                <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: code.length > 2 ? '22px' : '30px', lineHeight: 1, marginTop: '8px', color: hot && !isToday ? colors.amber : isToday ? colors.black : colors.white }}>
+                <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: code.length > 2 ? '30px' : '40px', lineHeight: 1, marginTop: '8px', color: hot && !isToday ? colors.amber : isToday ? colors.black : colors.white }}>
                   {code}
                 </div>
               </div>
