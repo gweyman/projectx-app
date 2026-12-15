@@ -3,7 +3,7 @@ import { missingFields, toProfileUpdate, SHUTDOWN_OPTIONS, DAYS_OPTIONS, NOT_SHU
 import { LIGHT_START_MODERATE_FT, STARTUP_WEEK_BY_SHUTDOWN } from '@/lib/algorithm/constants';
 import { parseIntakeVelocity } from '@/lib/algorithm/targets';
 import { SLOT_COUNT_MAP } from '@/lib/planGenerator';
-import { setup, slot } from './helpers';
+import { setup, slot, playDay } from './helpers';
 
 const base = {
   firstName: 'Jake', lastName: 'Smith', adultConfirmed: true, healthyConfirmed: true,
@@ -36,9 +36,9 @@ describe('intake validation', () => {
     expect(missingFields({ ...base, longTossMax: 'unknown', longTossRecency: '' })).toEqual([]);
     expect(missingFields({ ...base, longTossMax: 'cage_only', longTossRecency: '' })).toEqual([]);
   });
-  it('a velocity range works when the exact number is unknown, but "unknown" alone does not', () => {
-    expect(missingFields({ ...base, velocity: '85–89 mph' })).toEqual([]);
-    expect(missingFields({ ...base, velocity: 'unknown' }).map((m) => m.key)).toContain('velocity');
+  it('"I don\'t know" is a valid velocity answer, blank is not', () => {
+    expect(missingFields({ ...base, velocity: 'unknown' })).toEqual([]);
+    expect(missingFields({ ...base, velocity: '' }).map((m) => m.key)).toContain('velocity');
   });
 });
 
@@ -60,8 +60,9 @@ describe('intake -> profile row', () => {
     expect(inSeason.season_end).toBe('6–8 weeks');
     expect(inSeason.game_date).toBeNull();
   });
-  it('a velocity range and unknown long toss leave exact columns empty', () => {
-    const r = toProfileUpdate({ ...base, velocity: '85–89 mph', longTossMax: 'unknown' });
+  it('unknown velocity and unknown long toss are stored empty, never guessed', () => {
+    const r = toProfileUpdate({ ...base, velocity: 'unknown', longTossMax: 'unknown' });
+    expect(r.velocity).toBeNull();
     expect(r.top_velocity_mph).toBeNull();
     expect(r.long_toss_max_ft).toBeNull();
     expect(r.long_toss_max_recency).toBeNull();
@@ -103,6 +104,24 @@ describe('plans built from the new answers', () => {
     const { tables } = await setup({ days_per_week: '2 days', shutdown: 'Still throwing / not shut down' });
     const types = tables.sessions.slice(0, 2).map((s) => s.day_type);
     expect(types).toEqual(['moderate', 'long_toss']);
+  });
+  it('no velocity and no pulldown starts from the bottom of the Jaeger chart', async () => {
+    const none = await setup({ velocity: null, pulldown: null });
+    const low = await setup({ velocity: '67 mph' });
+    expect(slot(none.tables, 1).target_velocity).toBe(slot(low.tables, 1).target_velocity);
+    expect(slot(none.tables, 1).target_distance).toBe(slot(low.tables, 1).target_distance);
+    const high = await setup({ velocity: '90 mph' });
+    expect(slot(none.tables, 1).target_velocity).toBeLessThan(slot(high.tables, 1).target_velocity);
+  });
+  it('a pulldown is used before falling back to the chart', async () => {
+    const pd = await setup({ velocity: null, pulldown: '85 mph' });
+    const none = await setup({ velocity: null, pulldown: null });
+    expect(slot(pd.tables, 1).target_velocity).toBeGreaterThan(slot(none.tables, 1).target_velocity);
+  });
+  it('an unknown-numbers athlete climbs with clean sessions', async () => {
+    const { tables: t, db } = await setup({ velocity: null, pulldown: null });
+    for (let i = 0; i < 12; i++) await playDay(t, db);
+    expect(slot(t, 8).target_distance).toBeGreaterThan(slot(t, 1).target_distance);
   });
   it('an exact velocity drives the opening target', async () => {
     const a = await setup({ velocity: '80 mph' });

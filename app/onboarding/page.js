@@ -409,15 +409,11 @@ export default function OnboardingPage() {
 
             <div style={s.qitem}>
               <div style={s.fieldLabel}>Top velocity <Req /></div>
-              <div style={s.hint}>Pick your number if you know it. If not, pick the closest range.</div>
+              <div style={s.hint}>If you don't know it, say so. We won't guess. We'll start you at the beginning and build from how your arm responds.</div>
               <Dropdown value={form.velocity} onChange={v => setR('velocity', v)}>
                 <option value="">Choose…</option>
-                <optgroup label="My number">
-                  {velo.exact.map(v => <option key={v} value={v}>{v}</option>)}
-                </optgroup>
-                <optgroup label="I don't know. Closest range">
-                  {velo.ranges.map(v => <option key={v} value={v}>{v}</option>)}
-                </optgroup>
+                <option value={UNKNOWN}>I don't know</option>
+                {velo.exact.map(v => <option key={v} value={v}>{v}</option>)}
               </Dropdown>
             </div>
 
