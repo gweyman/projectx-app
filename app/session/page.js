@@ -1,125 +1,184 @@
 'use client';
 
+import { useState } from 'react';
+import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
-import { SESSION_COLORS } from '@/lib/colors';
-import { dayLabel, isRestSlot, targetList } from '@/lib/dayTypes';
-import Link from 'next/link';
+import { dayLabel, isRestSlot, phaseLabel, parseLocalDate, WEEKDAY_SHORT, postJson } from '@/lib/dayTypes';
+import { colors, fonts, label, box, display, btnDark, btnBlue } from '@/lib/theme';
+import Workout from '@/components/Workout';
 
 // Generic structure shared by every throwing day. Day-type-specific drill
-// content does not exist yet; the numbers below come from the engine.
+// content does not exist yet (personalized drills are a future paid build-out).
 const WARMUP = [
-  'Arm circles — 10 each direction',
-  'Band pull-aparts — 2x15',
-  'Wrist flicks at 30 ft — 20 throws',
-  'Easy toss at 45 ft — 10 throws to loosen up',
+  'Arm circles, 10 each direction',
+  'Band pull-aparts, 2 x 15',
+  'Wrist flicks at 30 ft, 20 throws',
+  'Easy toss at 45 ft, 10 throws to loosen up',
 ];
 const COOLDOWN = [
-  'Band external rotation — 2x15',
-  'Sleeper stretch — 2x30 sec each side',
-  'Cross-body stretch — 2x30 sec each side',
+  'Band external rotation, 2 x 15',
+  'Sleeper stretch, 2 x 30 sec each side',
+  'Cross-body stretch, 2 x 30 sec each side',
   'Ice if soreness is above 3/10',
 ];
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+function Step({ title, children }) {
+  return (
+    <div style={{ ...box, padding: '18px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div style={label}>{title}</div>
+      {children}
+    </div>
+  );
+}
+
+function Items({ items }) {
+  return (
+    <div>
+      {items.map((t, i) => (
+        <div key={t} style={{ display: 'flex', gap: '14px', alignItems: 'baseline', padding: '12px 0', borderTop: i ? `1px solid ${colors.lineOnBlue}` : 'none' }}>
+          <span style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '13px', color: colors.onBlueMuted, minWidth: '18px' }}>{i + 1}</span>
+          <span style={{ fontSize: '16px', lineHeight: 1.4 }}>{t}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function SessionPage() {
   const { user, loading: authLoading } = useRequireAuth();
-  const { loading, error, profile, today } = useAthleteData(user?.id);
+  const { loading, error, profile, today, reload } = useAthleteData(user?.id);
+  const [sore, setSore] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [checkError, setCheckError] = useState(null);
 
   if (authLoading || loading) return null;
 
-  const C = SESSION_COLORS;
-  const notReady = !profile?.program_ready || !today || isRestSlot(today) || today.pre_soreness == null;
-  const targets = targetList(today);
+  async function submitCheck() {
+    setBusy(true);
+    setCheckError(null);
+    try {
+      await postJson('/api/session/pre-check', { sessionId: today.id, soreness: sore });
+      setSore(null);
+      await reload();
+    } catch (e) {
+      setCheckError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
-  const card = { backgroundColor: 'white', border: `1px solid ${C.accent}33`, borderRadius: '10px', padding: '20px 24px', marginBottom: '16px' };
-  const head = { fontSize: '10px', fontWeight: 700, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: '16px' };
-
-  return (
-    <div style={{ minHeight: '100vh', backgroundColor: C.primary, fontFamily: 'Montserrat, system-ui, sans-serif', color: 'white', paddingBottom: '60px' }}>
-      <nav style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 24px', borderBottom: '1px solid #ffffff22' }}>
-        <Link href="/dashboard" style={{ fontSize: '12px', color: '#ddd', textDecoration: 'none' }}>← Dashboard</Link>
-        <span style={{ fontSize: '20px', fontWeight: 900, letterSpacing: '0.08em', color: '#e03d2d' }}>PX</span>
-        <span style={{ fontSize: '11px', color: '#ddd', letterSpacing: '0.1em' }}>TODAY</span>
-      </nav>
-
-      <div style={{ maxWidth: '600px', margin: '0 auto', padding: '32px 20px' }}>
-        {error ? (
-          <p style={{ color: '#f87171' }}>Couldn't load your session: {error}</p>
-        ) : notReady ? (
-          <div style={{ textAlign: 'center', paddingTop: '40px' }}>
-            <p style={{ color: '#ddd', marginBottom: '20px' }}>
-              {!profile?.program_ready
-                ? 'Your program isn\'t set up yet.'
-                : today && isRestSlot(today)
-                ? 'Today is a rest day.'
-                : 'Do your quick arm check-in on the dashboard first, then come back here.'}
-            </p>
-            <Link href={profile?.program_ready ? '/dashboard' : '/onboarding'} style={{ display: 'inline-block', padding: '12px 28px', backgroundColor: '#e03d2d', color: 'white', borderRadius: '6px', textDecoration: 'none', fontWeight: 700 }}>
-              {profile?.program_ready ? 'Go to dashboard' : 'Finish setup'}
-            </Link>
-          </div>
-        ) : (
-          <>
-            <div style={{ marginBottom: '28px' }}>
-              <div style={{ fontSize: '11px', color: '#ddd', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '8px' }}>
-                {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-              </div>
-              <h1 style={{ fontSize: '36px', fontWeight: 900, color: 'white', margin: 0 }}>{dayLabel(today.day_type, today.slot_number, profile?.days_per_week)}</h1>
-            </div>
-
-            {today.soreness_adjustment?.message && (
-              <div style={{ backgroundColor: '#2b2312', border: '1px solid #f59e0b55', borderRadius: '8px', padding: '12px 16px', marginBottom: '20px', fontSize: '13px', color: '#f59e0b', lineHeight: 1.5 }}>
-                {today.soreness_adjustment.message}
-              </div>
-            )}
-
-            {targets.length > 0 && (
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${targets.length}, 1fr)`, gap: '10px', marginBottom: '24px' }}>
-                {targets.map(([label, val]) => (
-                  <div key={label} style={{ backgroundColor: 'white', border: `1px solid ${C.accent}33`, borderRadius: '8px', padding: '14px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '10px', color: C.accent, letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '6px' }}>{label}</div>
-                    <div style={{ fontSize: '15px', fontWeight: 800, color: C.primary }}>{val}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div style={card}>
-              <div style={{ ...head, color: C.accent }}>Warmup</div>
-              {WARMUP.map((item, i) => (
-                <div key={i} style={{ display: 'flex', gap: '12px', marginBottom: '10px' }}>
-                  <span style={{ color: C.secondary, fontSize: '12px', marginTop: '2px' }}>→</span>
-                  <span style={{ fontSize: '13px', color: C.dark, lineHeight: 1.5 }}>{item}</span>
-                </div>
-              ))}
-            </div>
-
-            <div style={card}>
-              <div style={{ ...head, color: C.secondary }}>The Work</div>
-              <div style={{ fontSize: '13px', color: C.dark, lineHeight: 1.6 }}>
-                {today.target_throw_count != null && <>Complete at least {today.target_throw_count_min ?? today.target_throw_count} throws (goal {today.target_throw_count}). </>}
-                {today.target_distance != null && <>Work out to {Number(today.target_distance)} ft. </>}
-                {today.target_velocity != null && <>Aim for {Number(today.target_velocity)} mph. </>}
-                Hit your velocity or your distance with the throw count and the session counts. If anything feels sharp, stop and log it.
-              </div>
-            </div>
-
-            <div style={{ ...card, marginBottom: '32px' }}>
-              <div style={{ ...head, color: C.accent }}>Cooldown</div>
-              {COOLDOWN.map((item, i) => (
-                <div key={i} style={{ display: 'flex', gap: '12px', marginBottom: '10px' }}>
-                  <span style={{ color: C.secondary, fontSize: '12px', marginTop: '2px' }}>→</span>
-                  <span style={{ fontSize: '13px', color: C.dark, lineHeight: 1.5 }}>{item}</span>
-                </div>
-              ))}
-            </div>
-
-            <Link href="/report" style={{ display: 'block', width: '100%', padding: '16px', textAlign: 'center', backgroundColor: C.secondary, color: 'white', borderRadius: '8px', textDecoration: 'none', fontSize: '15px', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', boxSizing: 'border-box' }}>
-              Log Session →
-            </Link>
-          </>
-        )}
+  const frame = (children) => (
+    <div style={{ minHeight: '100vh', backgroundColor: colors.black, color: colors.white, padding: '22px 20px 40px', boxSizing: 'border-box' }}>
+      <div style={{ maxWidth: '430px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Link href="/dashboard" style={{ display: 'inline-flex', alignItems: 'center', minHeight: '44px', fontFamily: fonts.display, fontWeight: 800, fontSize: '18px', letterSpacing: '0.1em', textTransform: 'uppercase', textDecoration: 'none', color: colors.white }}>
+            &larr; Home
+          </Link>
+          {profile?.program_ready && <div style={{ fontSize: '14px', fontWeight: 500, color: colors.muted }}>{phaseLabel(profile.phase, profile.week_in_phase)}</div>}
+        </div>
+        {children}
       </div>
     </div>
+  );
+
+  if (error) {
+    return frame(<div style={box}><p style={{ margin: 0 }}>Couldn&apos;t load your session: {error}</p></div>);
+  }
+
+  if (!profile?.program_ready || !today) {
+    return frame(
+      <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        <p style={{ margin: 0, fontSize: '16px' }}>Your program isn&apos;t set up yet.</p>
+        <Link href="/onboarding" style={btnDark(false)}>Finish setup</Link>
+      </div>
+    );
+  }
+
+  if (isRestSlot(today)) {
+    return frame(
+      <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        <h1 style={display('64px')}>Rest day</h1>
+        <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.5 }}>
+          {today.soreness_adjustment?.message ?? 'No throwing today. Recovery is part of the program.'}
+        </p>
+        <Link href="/dashboard" style={btnDark(false)}>Back to home</Link>
+      </div>
+    );
+  }
+
+  const checked = today.pre_soreness != null;
+  const d = parseLocalDate(today.scheduled_date) ?? new Date();
+  const dateLine = `TODAY · ${WEEKDAY_SHORT[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  const hasWork = today.target_throw_count != null || today.target_distance != null || today.target_velocity != null;
+
+  return frame(
+    <>
+      <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '26px', padding: '22px 20px 24px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={label}>{dateLine}</div>
+          <h1 style={{ ...display('clamp(48px, 20vw, 84px)'), lineHeight: 0.88 }}>
+            {dayLabel(today.day_type, today.slot_number, profile.days_per_week)}
+          </h1>
+        </div>
+        <Workout session={today} />
+      </div>
+
+      {!checked ? (
+        <Step title="1 · Arm check">
+          <div style={{ fontSize: '16px', lineHeight: 1.4 }}>
+            How sore is your arm right now? Your session is adjusted to your answer.
+          </div>
+          <div role="group" aria-label="Arm soreness from 1 to 10" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '6px' }}>
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+              <button
+                key={n}
+                type="button"
+                aria-pressed={sore === n}
+                onClick={() => setSore(n)}
+                style={{ minHeight: '48px', borderRadius: '4px', border: `1px solid ${colors.edge}`, cursor: 'pointer', fontFamily: fonts.mono, fontWeight: 600, fontSize: '18px', backgroundColor: sore === n ? colors.white : colors.black, color: sore === n ? colors.black : colors.white }}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          <div style={{ fontSize: '13px', color: colors.onBlueMuted }}>1 is fresh. 10 is you can&apos;t throw.</div>
+          {checkError && <div style={{ fontSize: '14px', color: colors.amber }}>{checkError}</div>}
+          <button type="button" disabled={!sore || busy} onClick={submitCheck} style={btnDark(!sore || busy)}>
+            {busy ? 'Checking…' : 'Check in'}
+          </button>
+        </Step>
+      ) : (
+        <>
+          <Step title="1 · Arm check">
+            <div style={{ fontSize: '16px' }}>
+              Checked in at <span style={{ fontFamily: fonts.mono, fontWeight: 600 }}>{today.pre_soreness}/10</span>.
+            </div>
+            {today.soreness_adjustment?.message && (
+              <div style={{ fontSize: '15px', lineHeight: 1.5, color: colors.amber }}>{today.soreness_adjustment.message}</div>
+            )}
+          </Step>
+
+          <Step title="2 · Warmup">
+            <Items items={WARMUP} />
+          </Step>
+
+          <Step title="3 · The work">
+            <div style={{ fontSize: '16px', lineHeight: 1.5 }}>
+              {hasWork
+                ? 'Hit your velocity or your distance along with the throw count and the session counts. If anything feels sharp, stop and log it.'
+                : 'Follow the plan for today. If anything feels sharp, stop and log it.'}
+            </div>
+          </Step>
+
+          <Step title="4 · Cooldown, after you throw">
+            <Items items={COOLDOWN} />
+          </Step>
+
+          <Link href="/report" style={btnBlue(false)}>Log session</Link>
+        </>
+      )}
+    </>
   );
 }

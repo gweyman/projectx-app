@@ -1,21 +1,18 @@
 import Link from 'next/link';
+import { colors, fonts, btnDark, btnOutline } from '@/lib/theme';
 
 export default function HomePage() {
   return (
-    <main style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px', textAlign: 'center', backgroundColor: '#0a0a0a' }}>
-      <h1 style={{ fontSize: '96px', lineHeight: 1, letterSpacing: '0.08em', color: '#e03d2d', fontWeight: 900, marginBottom: '8px' }}>
-        PROJECT X
-      </h1>
-      <p style={{ color: '#666', fontSize: '12px', letterSpacing: '0.3em', textTransform: 'uppercase', marginBottom: '64px' }}>
-        Arm Development · Intelligently Programmed
-      </p>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', width: '100%', maxWidth: '280px' }}>
-        <Link href="/onboarding" style={{ display: 'block', padding: '16px', textAlign: 'center', fontSize: '12px', letterSpacing: '0.2em', textTransform: 'uppercase', fontWeight: 700, backgroundColor: '#e03d2d', color: 'white', borderRadius: '6px', textDecoration: 'none' }}>
-          Get Started
-        </Link>
-        <Link href="/login" style={{ display: 'block', padding: '16px', textAlign: 'center', fontSize: '12px', letterSpacing: '0.2em', textTransform: 'uppercase', fontWeight: 700, border: '1px solid #333', color: '#666', borderRadius: '6px', textDecoration: 'none' }}>
-          Sign In
-        </Link>
+    <main style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '40px 20px', backgroundColor: colors.black, color: colors.white, boxSizing: 'border-box' }}>
+      <div style={{ maxWidth: '430px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '40px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <h1 style={{ margin: 0, fontFamily: fonts.display, fontWeight: 800, fontSize: '120px', lineHeight: 0.85, letterSpacing: '0.04em' }}>TRO</h1>
+          <p style={{ margin: 0, fontSize: '16px', color: colors.muted }}>Arm development, intelligently programmed.</p>
+        </div>
+        <div style={{ backgroundColor: colors.blue, borderRadius: '8px', padding: '22px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <Link href="/onboarding" style={btnDark(false)}>Get started</Link>
+          <Link href="/login" style={btnOutline}>Log in</Link>
+        </div>
       </div>
     </main>
   );

@@ -1,0 +1,43 @@
+import { colors, fonts } from '@/lib/theme';
+
+const num = { fontFamily: fonts.display, fontWeight: 800, fontSize: '58px', lineHeight: 1, color: colors.white };
+const unit = { fontFamily: fonts.display, fontWeight: 700, fontSize: '28px', letterSpacing: '0.04em', textTransform: 'uppercase', color: colors.white };
+
+// The numbers for a session, read like a workout: throws first, then
+// distance / velocity as one pair. Values come straight from the stored
+// session row; nothing is computed here.
+export default function Workout({ session }) {
+  if (!session) return null;
+  const count = session.target_throw_count_min ?? session.target_throw_count;
+  const hasPair = session.target_distance != null || session.target_velocity != null;
+  if (count == null && !hasPair) return null;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderTop: `1px solid ${colors.lineOnBlue}`, paddingTop: '18px' }}>
+      {count != null && (
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+          <span style={num}>{count}+</span>
+          <span style={unit}>Throws</span>
+        </div>
+      )}
+      {hasPair && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 8px' }}>
+          {session.target_distance != null && (
+            <>
+              <span style={num}>{Number(session.target_distance)}</span>
+              <span style={unit}>ft</span>
+            </>
+          )}
+          {session.target_distance != null && session.target_velocity != null && (
+            <span style={{ fontFamily: fonts.display, fontWeight: 600, fontSize: '40px', lineHeight: 1, color: colors.onBlueMuted, padding: '0 2px' }}>/</span>
+          )}
+          {session.target_velocity != null && (
+            <>
+              <span style={num}>{Number(session.target_velocity)}</span>
+              <span style={unit}>mph</span>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

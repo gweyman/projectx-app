@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabaseClient';
+import { colors, fonts, box, btnDark, input } from '@/lib/theme';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -38,56 +39,39 @@ export default function LoginPage() {
     router.refresh();
   }
 
+  const field = { display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '14px', fontWeight: 600, color: colors.onBlueMuted };
+
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#0a0a0a', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', fontFamily: 'system-ui, sans-serif' }}>
-      <div style={{ width: '100%', maxWidth: '380px' }}>
-        <div style={{ textAlign: 'center', marginBottom: '32px' }}>
-          <div style={{ fontSize: '32px', fontWeight: 900, letterSpacing: '0.08em', color: '#e03d2d', marginBottom: '8px' }}>PX</div>
-          <div style={{ fontSize: '13px', color: '#666' }}>Log in to your program</div>
+    <div style={{ minHeight: '100vh', backgroundColor: colors.black, color: colors.white, display: 'flex', alignItems: 'center', padding: '40px 20px', boxSizing: 'border-box' }}>
+      <div style={{ maxWidth: '430px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '36px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <Link href="/" style={{ textDecoration: 'none', color: colors.white }}>
+            <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '96px', lineHeight: 0.85, letterSpacing: '0.04em' }}>TRO</div>
+          </Link>
+          <div style={{ fontSize: '16px', color: colors.muted }}>Log in to see today&apos;s throw.</div>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ backgroundColor: '#0d0d0d', border: '1px solid #1a1a1a', borderRadius: '12px', padding: '28px' }}>
-          <div style={{ marginBottom: '16px' }}>
-            <div style={{ fontSize: '13px', color: '#ccc', marginBottom: '6px' }}>Email</div>
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              style={{ width: '100%', padding: '10px 12px', backgroundColor: '#111', border: '1px solid #2a2a2a', borderRadius: '6px', fontSize: '14px', color: 'white', outline: 'none', boxSizing: 'border-box' }}
-            />
-          </div>
-
-          <div style={{ marginBottom: '20px' }}>
-            <div style={{ fontSize: '13px', color: '#ccc', marginBottom: '6px' }}>Password</div>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              style={{ width: '100%', padding: '10px 12px', backgroundColor: '#111', border: '1px solid #2a2a2a', borderRadius: '6px', fontSize: '14px', color: 'white', outline: 'none', boxSizing: 'border-box' }}
-            />
-          </div>
-
+        <form onSubmit={handleSubmit} style={{ ...box, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <label style={field}>
+            Email
+            <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} style={input} />
+          </label>
+          <label style={field}>
+            Password
+            <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} style={input} />
+          </label>
           {error && (
-            <div style={{ marginBottom: '16px', padding: '10px 14px', backgroundColor: '#2b0d0d', border: '1px solid #5a1a1a', borderRadius: '6px', fontSize: '12px', color: '#ef4444' }}>
+            <div role="alert" style={{ padding: '10px 14px', border: `1px solid ${colors.amber}`, borderRadius: '4px', fontSize: '14px', color: colors.amber }}>
               {error}
             </div>
           )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            style={{ width: '100%', padding: '14px', fontSize: '13px', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', backgroundColor: '#e03d2d', color: 'white', border: 'none', borderRadius: '8px', cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.6 : 1 }}
-          >
-            {loading ? 'Logging in…' : 'Log In'}
+          <button type="submit" disabled={loading} style={{ ...btnDark(loading), marginTop: '6px' }}>
+            {loading ? 'Logging in…' : 'Log in'}
           </button>
         </form>
 
-        <p style={{ textAlign: 'center', fontSize: '12px', color: '#444', marginTop: '20px' }}>
-          Don&apos;t have an account? <Link href="/onboarding" style={{ color: '#e03d2d' }}>Get started</Link>
+        <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', color: colors.muted }}>
+          New here? <Link href="/onboarding" style={{ color: colors.white, fontWeight: 600 }}>Create an account</Link>
         </p>
       </div>
     </div>
