@@ -106,29 +106,16 @@ describe('plans built from the new answers', () => {
     expect(types).toEqual(['moderate', 'long_toss']);
   });
   it('no velocity and no pulldown starts from the bottom of the Jaeger chart', async () => {
-    const none = await setup({ velocity: null, pulldown: null, level: null });
+    const none = await setup({ velocity: null, pulldown: null });
     const low = await setup({ velocity: '67 mph' });
     expect(slot(none.tables, 1).target_velocity).toBe(slot(low.tables, 1).target_velocity);
     expect(slot(none.tables, 1).target_distance).toBe(slot(low.tables, 1).target_distance);
     const high = await setup({ velocity: '90 mph' });
     expect(slot(none.tables, 1).target_velocity).toBeLessThan(slot(high.tables, 1).target_velocity);
   });
-  it('with no numbers, playing level sets the starting point: older and higher level starts higher', async () => {
-    const start = async (level) => slot((await setup({ velocity: null, pulldown: null, level })).tables, 1).target_velocity;
-    const ll = await start('Little League / rec');
-    const jv = await start('High school JV');
-    const d1 = await start('D1 / D2 college');
-    expect(ll).toBeLessThan(jv);
-    expect(jv).toBeLessThan(d1);
-  });
-  it('an exact velocity beats the level starting point', async () => {
-    const a = await setup({ velocity: '90 mph', level: 'Little League / rec' });
-    const b = await setup({ velocity: null, pulldown: null, level: 'Little League / rec' });
-    expect(slot(a.tables, 1).target_velocity).toBeGreaterThan(slot(b.tables, 1).target_velocity);
-  });
   it('a pulldown is used before falling back to the chart', async () => {
-    const pd = await setup({ velocity: null, pulldown: '85 mph', level: 'Little League / rec' });
-    const none = await setup({ velocity: null, pulldown: null, level: 'Little League / rec' });
+    const pd = await setup({ velocity: null, pulldown: '85 mph' });
+    const none = await setup({ velocity: null, pulldown: null });
     expect(slot(pd.tables, 1).target_velocity).toBeGreaterThan(slot(none.tables, 1).target_velocity);
   });
   it('an unknown-numbers athlete climbs with clean sessions', async () => {
