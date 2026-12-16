@@ -35,6 +35,11 @@ export async function middleware(request) {
     return NextResponse.redirect(new URL('/login', request.url));
   }
 
+  // The setup questions belong to a signed-in athlete: send visitors to create an account first.
+  if (!user && path.startsWith('/onboarding')) {
+    return NextResponse.redirect(new URL('/login?mode=signup', request.url));
+  }
+
   // Logged in -> check program_ready for the routes that care about it
   if (user) {
     const touchesProgramGate =

@@ -8,7 +8,8 @@ import {
   SEASON_STATUS, SEASON_OPTIONS, SHUTDOWN_OPTIONS, SEASON_END_OPTIONS, GAMES_PER_WEEK_OPTIONS,
   DAYS_OPTIONS, ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_OPTIONS, RECENCY_OPTIONS,
   EQUIPMENT_OPTIONS, VELO_PROG_OPTIONS, WEIGHT_AGE_OPTIONS, UNKNOWN, CAGE_ONLY,
-  velocityChoices, pulldownChoices, longTossChoices, missingFields, toProfileUpdate,
+  velocityChoices, pulldownChoices, longTossChoices, missingFields,
+  STEPS, STEP_COUNT, EMPTY_FORM, stepMissing, stepUpdate, resumeStep, profileToForm,
 } from '@/lib/intake';
 
 const s = {
@@ -115,32 +116,40 @@ export default function OnboardingPage() {
   const router = useRouter();
   const supabase = createClient();
 
-  const [form, setForm] = useState({
-    firstName: '', lastName: '', adultConfirmed: false, healthyConfirmed: false,
-    arm: '', position: '', level: '',
-    seasonStatus: '', shutdown: '', seasonEnd: '', gamesPerWeek: '', gameDate: '', noSeason: false,
-    velocity: '', pulldown: '', longTossMax: '', longTossRecency: '',
-    daysPerWeek: '', goal: '', equipment: [],
-    veloProg: '', weightAge: '', notes: '',
-  });
-
-  // Account fields are tracked separately from the athletic questionnaire —
-  // they map to auth.users, not profiles, and need their own validation.
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-
-  const [submitting, setSubmitting] = useState(false);
+  const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [user, setUser] = useState(null);
+  const [step, setStep] = useState(1);
+  const [savedStep, setSavedStep] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const [resumed, setResumed] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const [submitted, setSubmitted] = useState(false);
-  // Someone already signed in (plan build failed before, or they logged in before
-  // finishing setup) must not be asked to create an account a second time.
-  const [signedIn, setSignedIn] = useState(null);
+
+  // Who is this, and how far did they get last time?
   useEffect(() => {
     let active = true;
-    supabase.auth.getUser().then(({ data }) => {
-      if (active) setSignedIn(data?.user ?? null);
-    });
+    (async () => {
+      const { data } = await supabase.auth.getUser();
+      if (!active) return;
+      if (!data?.user) {
+        router.replace('/login?mode=signup');
+        return;
+      }
+      setUser(data.user);
+      const { data: profile } = await supabase.from('profiles').select('*').eq('id', data.user.id).maybeSingle();
+      if (!active) return;
+      if (profile?.program_ready) {
+        router.replace('/dashboard');
+        return;
+      }
+      const done = profile?.intake_step ?? 0;
+      setSavedStep(done);
+      setForm(profileToForm(profile));
+      setStep(resumeStep(done));
+      setResumed(done > 0);
+      setLoaded(true);
+    })();
     return () => {
       active = false;
     };
@@ -155,127 +164,77 @@ export default function OnboardingPage() {
     });
   }
 
-  const TOTAL_REQUIRED = 15;
-  const missing = missingFields(form);
-  const filled = Math.max(0, TOTAL_REQUIRED - missing.length);
-  const pct = Math.round((filled / TOTAL_REQUIRED) * 100);
   const inSeason = form.seasonStatus === SEASON_STATUS.IN_SEASON;
   const shutDown = form.seasonStatus === SEASON_STATUS.SHUT_DOWN;
   const velo = velocityChoices();
   const hasLongToss = form.longTossMax && form.longTossMax !== UNKNOWN && form.longTossMax !== CAGE_ONLY;
+  const pct = Math.round(((step - 1) / STEP_COUNT) * 100);
+  const stillNeeded = (list) => 'Still needed: ' + list.map((m) => m.message).join('; ') + '.';
 
-  async function handleSubmit() {
-    setSubmitError(null);
-
-    if (missing.length) {
-      setSubmitError('Still needed: ' + missing.map((m) => m.message).join('; ') + '.');
-      return;
-    }
-
-    // --- Account validation (skipped when already signed in) ---
-    const alreadyIn = signedIn;
-    if (!alreadyIn && (!email.trim() || !password)) {
-      setSubmitError('Email and password are required to create your account.');
-      return;
-    }
-    if (!alreadyIn && password.length < 8) {
-      setSubmitError('Password must be at least 8 characters.');
-      return;
-    }
-    if (!alreadyIn && password !== confirmPassword) {
-      setSubmitError('Passwords do not match.');
-      return;
-    }
-
-    setSubmitting(true);
-
-    let userId;
-    if (alreadyIn) {
-      userId = alreadyIn.id;
-    } else {
-      // --- Create the account ---
-      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-        email: email.trim(),
-        password,
-      });
-
-      if (signUpError) {
-        console.log("SUPABASE SIGNUP ERROR:", signUpError);
-        setSubmitting(false);
-        setSubmitError(
-          signUpError.message.toLowerCase().includes('already registered')
-            ? 'An account with this email already exists. Try logging in instead.'
-            : signUpError.message
-        );
-        return;
-      }
-
-      userId = signUpData?.user?.id;
-      let hasSession = !!signUpData?.session;
-
-      if (!hasSession) {
-        // signUp() didn't hand back a session — normally means "Confirm email" is
-        // on, or this is a re-signup of an unconfirmed address. Product decision
-        // is immediate sign-in with background verification, so fall back to an
-        // explicit sign-in instead of dead-ending the athlete on a "check your
-        // email" message they shouldn't ever have to see.
-        const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-
-        if (signInError || !signInData?.session) {
-          setSubmitting(false);
-          setSubmitError(
-            'Your account was created, but you need to confirm your email before continuing. ' +
-            'Check your inbox for a confirmation link, then come back and log in.'
-          );
-          return;
-        }
-
-        userId = signInData.user.id;
-        hasSession = true;
-      }
-
-      if (!userId) {
-        setSubmitting(false);
-        setSubmitError('Something went wrong creating your account. Please try again.');
-        return;
-      }
-    }
-
-    // --- Save the questionnaire answers to the profile row ---
-    // upsert: an account created before the profile trigger existed has no row to update.
-    const { error: profileError } = await supabase
+  // Save this group of answers (and how far they got) so nothing is lost if they leave.
+  async function saveStep(n) {
+    const { error } = await supabase
       .from('profiles')
-      .upsert({ id: userId, ...toProfileUpdate(form) }, { onConflict: 'id' });
+      .upsert({ id: user.id, ...stepUpdate(n, form, savedStep) }, { onConflict: 'id' });
+    if (error) throw error;
+    setSavedStep((v) => Math.max(v, n));
+  }
 
-    if (profileError) {
-      setSubmitting(false);
-      setSubmitError(`Your account was created, but we couldn't save your profile: ${profileError.message}`);
+  async function buildProgram() {
+    const missing = missingFields(form);
+    if (missing.length) {
+      const first = STEPS.find((st) => stepMissing(st.n, form).length);
+      if (first) setStep(first.n);
+      setSubmitError(stillNeeded(missing));
       return;
     }
-
-    setSubmitting(false);
-
-    try {
-      const res = await fetch('/api/plan/generate', { method: 'POST' });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || 'Plan generation failed.');
-    } catch (planError) {
-      // Profile saved, but no plan yet. Safe state — middleware keeps them
-      // on /onboarding since program_ready is still false. They just need
-      // to submit again.
-      setSubmitError(
-        "Your info was saved, but we couldn't build your plan yet. Please try submitting again."
-      );
-      setSubmitting(false);
-      return;
-    }
-
+    const res = await fetch('/api/plan/generate', { method: 'POST' });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || 'Plan generation failed.');
     setSubmitted(true);
     setTimeout(() => router.push('/dashboard'), 1800);
   }
+
+  async function next() {
+    setSubmitError(null);
+    const missing = stepMissing(step, form);
+    if (missing.length) {
+      setSubmitError(stillNeeded(missing));
+      return;
+    }
+    setBusy(true);
+    try {
+      await saveStep(step);
+      if (step < STEP_COUNT) {
+        setStep(step + 1);
+        window.scrollTo(0, 0);
+      } else {
+        await buildProgram();
+      }
+    } catch (e) {
+      setSubmitError(
+        step < STEP_COUNT
+          ? `We couldn't save that: ${e.message}. Please try again.`
+          : `Your answers are saved, but we couldn't build your program yet: ${e.message}. Please try again.`
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function back() {
+    setSubmitError(null);
+    setStep((n) => Math.max(1, n - 1));
+    window.scrollTo(0, 0);
+  }
+
+  async function logOut() {
+    await supabase.auth.signOut();
+    router.push('/login');
+    router.refresh();
+  }
+
+  if (!loaded && !submitted) return null;
 
   if (submitted) {
     return (
@@ -297,20 +256,24 @@ export default function OnboardingPage() {
         <div style={s.header}>
           <div style={s.eyebrow}>TRO — Athlete Setup</div>
           <div style={s.title}>LET'S BUILD YOUR PROGRAM</div>
-          <p style={s.subtitle}>A few quick choices so we can start your program in the right place.</p>
+          <p style={s.subtitle}>
+            {resumed && step > 1
+              ? 'Welcome back. Pick up where you left off. Your earlier answers are saved.'
+              : 'A few quick choices so we can start your program in the right place. Your answers save as you go.'}
+          </p>
           <div style={s.progressBar}>
             <div style={{ ...s.progressFill, width: `${pct}%` }} />
           </div>
           <div style={s.progressLabels}>
-            <span style={s.progressText}>{filled} of {TOTAL_REQUIRED} required</span>
-            <span style={s.progressText}>{pct}% complete</span>
+            <span style={s.progressText}>Step {step} of {STEP_COUNT}</span>
+            <span style={s.progressText}>{user?.email}</span>
           </div>
         </div>
 
-        {/* Body */}
-        <div style={s.body}>
-
-          {/* Section 1 */}
+        {/* Body: one group of questions at a time */}
+        <div style={{ ...s.body, borderBottom: 'none' }}>
+          {step === 1 && (
+            <>
           <div style={s.section}>
             <SL num="01" title="Who You Are" />
 
@@ -353,7 +316,10 @@ export default function OnboardingPage() {
             </div>
           </div>
 
-          {/* Section 2 */}
+            </>
+          )}
+          {step === 2 && (
+            <>
           <div style={s.section}>
             <SL num="02" title="Where You Are Right Now" />
 
@@ -401,7 +367,10 @@ export default function OnboardingPage() {
             )}
           </div>
 
-          {/* Section 3 */}
+            </>
+          )}
+          {step === 3 && (
+            <>
           <div style={s.section}>
             <SL num="03" title="Your Numbers" />
 
@@ -445,7 +414,10 @@ export default function OnboardingPage() {
             )}
           </div>
 
-          {/* Section 4 */}
+            </>
+          )}
+          {step === 4 && (
+            <>
           <div style={s.section}>
             <SL num="04" title="Your Program" />
 
@@ -465,7 +437,10 @@ export default function OnboardingPage() {
             </div>
           </div>
 
-          {/* Section 5 */}
+            </>
+          )}
+          {step === 5 && (
+            <>
           <div style={s.section}>
             <SL num="05" title="Optional" />
             <div style={s.hint}>Skip any of these. They help us improve TRO.</div>
@@ -499,40 +474,25 @@ export default function OnboardingPage() {
             </div>
           </div>
 
-          {/* Section 6 — Account creation, folded into the end of onboarding */}
-          <div style={{ ...s.section, borderBottom: 'none' }}>
-            <SL num="06" title="Create Your Account" />
-            <div style={s.hint}>This is what you'll use to log back in and see your program.</div>
-
-            {signedIn ? (
-              <div style={s.hint}>You&apos;re signed in as {signedIn.email}. Your answers will be saved to this account.</div>
-            ) : (
-            <div style={s.grid2}>
-              <div style={s.qitem}>
-                <div style={s.fieldLabel}>Email <span style={{ color: colors.amber }}>*</span></div>
-                <input type="email" autoComplete="email" placeholder="you@email.com" value={email} onChange={e => setEmail(e.target.value)} style={s.input} />
-              </div>
-              <div />
-              <div style={s.qitem}>
-                <div style={s.fieldLabel}>Password <span style={{ color: colors.amber }}>*</span></div>
-                <input type="password" autoComplete="new-password" placeholder="8+ characters" value={password} onChange={e => setPassword(e.target.value)} style={s.input} />
-              </div>
-              <div style={s.qitem}>
-                <div style={s.fieldLabel}>Confirm Password <span style={{ color: colors.amber }}>*</span></div>
-                <input type="password" autoComplete="new-password" placeholder="Re-enter password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} style={s.input} />
-              </div>
-            </div>
-            )}
-          </div>
+            </>
+          )}
         </div>
 
-        {/* Submit */}
+        {/* Next / back */}
         <div style={s.submitArea}>
-          <button type="button" onClick={handleSubmit} disabled={submitting} style={{ ...s.submitBtn, cursor: submitting ? 'not-allowed' : 'pointer', opacity: submitting ? 0.6 : 1 }}>
-            {submitting ? 'Creating Your Account…' : 'Submit & Build My Program'}
+          <button type="button" onClick={next} disabled={busy} style={{ ...s.submitBtn, cursor: busy ? 'not-allowed' : 'pointer', opacity: busy ? 0.6 : 1 }}>
+            {busy ? 'Saving…' : step < STEP_COUNT ? 'Next' : 'Build My Program'}
           </button>
-          <p style={s.submitNote}>Your answers are saved to your profile and used to generate your first week.</p>
-          {submitError && <div style={s.errorNote}>{submitError}</div>}
+          {step > 1 && (
+            <button type="button" onClick={back} disabled={busy} style={{ display: 'block', width: '100%', marginTop: '10px', minHeight: '44px', background: 'none', border: 'none', color: '#888', fontSize: '14px', textDecoration: 'underline', cursor: 'pointer' }}>
+              Back
+            </button>
+          )}
+          <p style={s.submitNote}>
+            Your answers are saved as you go. You can leave and log back in to finish.{' '}
+            <button type="button" onClick={logOut} style={{ background: 'none', border: 'none', color: '#777', textDecoration: 'underline', cursor: 'pointer', fontSize: '11px', padding: 0 }}>Log out</button>
+          </p>
+          {submitError && <div role="alert" style={s.errorNote}>{submitError}</div>}
         </div>
 
       </div>

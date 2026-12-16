@@ -143,3 +143,70 @@ describe('shut down a while: everyone starts light, however good they are', () =
     expect(tables.sessions.filter((s) => s.day_type === 'long_toss')).toHaveLength(0);
   });
 });
+
+import { STEPS, STEP_COUNT, stepMissing, stepUpdate, resumeStep, profileToForm, EMPTY_FORM, missingFields as _mf } from '@/lib/intake';
+
+describe('stepped intake', () => {
+  const ok = {
+    ...EMPTY_FORM, firstName: 'Jake', lastName: 'Smith', adultConfirmed: true, healthyConfirmed: true, arm: 'Right', position: 'Pitcher', level: 'High school varsity',
+    seasonStatus: 'shut_down', shutdown: '2 weeks', noSeason: true, velocity: '87 mph', longTossMax: '220', longTossRecency: 'Last 4 weeks', daysPerWeek: '4 days', goal: 'Build up arm — ramp-up from time off',
+  };
+
+  it('has five steps and the required ones together equal everything the form requires', () => {
+    expect(STEP_COUNT).toBe(5);
+    const blank = { ...EMPTY_FORM, seasonStatus: 'shut_down' };
+    const all = new Set(_mf(blank).map((m) => m.key));
+    const byStep = new Set(STEPS.flatMap((s) => stepMissing(s.n, blank).map((m) => m.key)));
+    expect([...all].sort()).toEqual([...byStep].sort());
+  });
+
+  it('each step only asks for its own questions', () => {
+    const blank = { ...EMPTY_FORM };
+    expect(stepMissing(1, blank).map((m) => m.key)).toContain('firstName');
+    expect(stepMissing(1, blank).map((m) => m.key)).not.toContain('velocity');
+    expect(stepMissing(3, blank).map((m) => m.key)).toEqual(expect.arrayContaining(['velocity', 'longTossMax']));
+    expect(stepMissing(5, blank)).toEqual([]);
+    for (const n of [1, 2, 3, 4]) expect(stepMissing(n, ok)).toEqual([]);
+  });
+
+  it('step 2 branches: shut down asks how long, in season asks when it ends', () => {
+    expect(stepMissing(2, { ...EMPTY_FORM, seasonStatus: 'shut_down', noSeason: true }).map((m) => m.key)).toEqual(['shutdown']);
+    expect(stepMissing(2, { ...EMPTY_FORM, seasonStatus: 'in_season' }).map((m) => m.key)).toEqual(['seasonEnd']);
+  });
+
+  it('a step saves only its own columns, and never moves the saved step backwards', () => {
+    const u = stepUpdate(3, ok, 4);
+    expect(Object.keys(u).sort()).toEqual(['intake_step', 'long_toss_dist', 'long_toss_max_ft', 'long_toss_max_recency', 'pulldown', 'top_velocity_mph', 'velocity']);
+    expect(u.intake_step).toBe(4);
+    expect(stepUpdate(2, ok, 0).intake_step).toBe(2);
+    expect(stepUpdate(1, ok).first_name).toBe('Jake');
+  });
+
+  it('resumes at the step after the last one finished, never past the last', () => {
+    expect(resumeStep(0)).toBe(1);
+    expect(resumeStep(null)).toBe(1);
+    expect(resumeStep(2)).toBe(3);
+    expect(resumeStep(5)).toBe(5);
+    expect(resumeStep(9)).toBe(5);
+  });
+
+  it('round trip: what was saved comes back as the same answers', () => {
+    const saved = { ...toProfileUpdate(ok), intake_step: 4 };
+    const back = profileToForm(saved);
+    expect(toProfileUpdate(back)).toEqual(toProfileUpdate(ok));
+  });
+
+  it('"I don\'t know" only counts once step 3 is finished', () => {
+    const unknown = { ...ok, velocity: 'unknown', longTossMax: 'unknown', longTossRecency: '' };
+    const saved = toProfileUpdate(unknown);
+    expect(profileToForm({ ...saved, intake_step: 3 }).velocity).toBe('unknown');
+    expect(profileToForm({ ...saved, intake_step: 3 }).longTossMax).toBe('unknown');
+    expect(profileToForm({ ...saved, intake_step: 2 }).velocity).toBe('');
+    expect(profileToForm({ ...saved, intake_step: 2 }).longTossMax).toBe('');
+  });
+
+  it('a profile with no answers yet gives an empty form', () => {
+    expect(profileToForm({ id: 'x', intake_step: 0, equipment: null })).toEqual(EMPTY_FORM);
+    expect(profileToForm(null)).toEqual(EMPTY_FORM);
+  });
+});

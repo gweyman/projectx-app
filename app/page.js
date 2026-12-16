@@ -10,7 +10,7 @@ export default function HomePage() {
           <p style={{ margin: 0, fontSize: '16px', color: colors.muted }}>Arm development, intelligently programmed.</p>
         </div>
         <div style={{ backgroundColor: colors.blue, borderRadius: '8px', padding: '22px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <Link href="/onboarding" style={btnDark(false)}>Get started</Link>
+          <Link href="/login?mode=signup" style={btnDark(false)}>Get started</Link>
           <Link href="/login" style={btnOutline}>Log in</Link>
         </div>
       </div>
