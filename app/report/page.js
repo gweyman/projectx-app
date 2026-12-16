@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
-import { dayLabel, isRestSlot, targetList, postJson } from '@/lib/dayTypes';
+import { dayLabel, isRestSlot, targetList, postJson, isPastDay } from '@/lib/dayTypes';
 import { colors, fonts, label, box, display, btnDark, btnBlue, input } from '@/lib/theme';
 
 function Scale({ value, onPick, name }) {
@@ -78,7 +78,11 @@ export default function ReportPage() {
   const canSubmit = !saving && form.soreness && form.rpe && form.fatigue && form.painFlag;
   const flagged = form.soreness >= 7 || form.painFlag === 'yes';
   const targets = targetList(today);
-  const reportable = profile?.program_ready && today && !isRestSlot(today) && today.pre_soreness != null;
+  // ?late=1 comes from the "did you throw?" pop-up: a day that has passed can be
+  // logged without the arm check. The server re-checks the date.
+  const late = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('late') === '1';
+  const lateOk = late && !!today && isPastDay(today.scheduled_date);
+  const reportable = profile?.program_ready && today && !isRestSlot(today) && (today.pre_soreness != null || lateOk);
 
   async function submit() {
     if (!canSubmit) return;
@@ -88,6 +92,7 @@ export default function ReportPage() {
       const extra = [form.feelRating && `Felt: ${form.feelRating}`, form.hitTarget && `Self-rated target: ${form.hitTarget}`].filter(Boolean).join(' · ');
       const res = await postJson('/api/session/report', {
         sessionId: today.id,
+        lateLog: lateOk,
         actualVelocity: form.velocity,
         actualDistance: form.distance,
         throwCount: form.throwCount,
@@ -156,6 +161,11 @@ export default function ReportPage() {
         <div style={{ fontSize: '14px', fontWeight: 500, color: colors.muted }}>{dayLabel(today.day_type, today.slot_number, profile?.days_per_week)}</div>
       </div>
       <h1 style={display('64px')}>Session report</h1>
+      {lateOk && today.pre_soreness == null && (
+        <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5, color: colors.onBlueMuted }}>
+          Log what you threw. Your arm check was skipped, so tell us how your arm feels now.
+        </p>
+      )}
 
       <Section title="1 · What you threw">
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>

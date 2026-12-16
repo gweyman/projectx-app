@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { setup, current, slot, playDay, runPreSessionCheck } from './helpers';
+import { setup, current, slot, playDay, runPreSessionCheck, runSessionReport } from './helpers';
 import { runMarkUnavailable } from '@/lib/sessionReport';
 
 const skip = (db, t) => runMarkUnavailable(db, 'u1', { sessionId: current(t).id });
@@ -103,5 +103,42 @@ describe('"I can\'t throw today"', () => {
     const { tables: t, db } = await setup();
     await skip(db, t);
     expect(slot(t, 8)).toBeTruthy();
+  });
+});
+
+describe('logging a day after it passed', () => {
+  const report = (db, t, o = {}) => {
+    const s = current(t);
+    return runSessionReport(db, 'u1', {
+      sessionId: s.id, soreness: 2, rpe: 6, fatigue: 3, painFlag: false,
+      actualVelocity: s.target_velocity, actualDistance: s.target_distance, throwCount: s.target_throw_count, ...o,
+    });
+  };
+  const yesterday = () => new Date(Date.now() - 36 * 3600e3).toISOString().slice(0, 10);
+
+  it('without an arm check, a report is refused unless the day has passed AND it is flagged late', async () => {
+    const { tables: t, db } = await setup();
+    await expect(report(db, t)).rejects.toThrow(/arm check|pre-session/i);
+    await expect(report(db, t, { lateLog: true })).rejects.toThrow(/arm check|pre-session/i); // slot 1 is dated today
+    current(t).scheduled_date = yesterday();
+    await expect(report(db, t)).rejects.toThrow(/arm check|pre-session/i); // not flagged
+  });
+
+  it('a past day logged late is accepted, graded, and moves the program on', async () => {
+    const { tables: t, db } = await setup();
+    current(t).scheduled_date = yesterday();
+    const r = await report(db, t, { lateLog: true });
+    expect(r.ok).toBe(true);
+    expect(r.success).toBe(true);
+    expect(slot(t, 1).status).toBe('completed');
+    expect(slot(t, 1).notes).toMatch(/after the day/i);
+    expect(t.profiles[0].current_slot_number).toBe(2);
+  });
+
+  it('a late log with pain still triggers the Deload week', async () => {
+    const { tables: t, db } = await setup();
+    current(t).scheduled_date = yesterday();
+    await report(db, t, { lateLog: true, painFlag: true });
+    expect(slot(t, 2).day_type).toBe('deload');
   });
 });

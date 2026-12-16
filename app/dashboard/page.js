@@ -4,7 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
-import { dayLabel, dayCode, isRestSlot, phaseLabel, parseLocalDate, WEEKDAY_SHORT, postJson } from '@/lib/dayTypes';
+import { useRouter } from 'next/navigation';
+import { dayLabel, dayCode, isRestSlot, isMissedLog, phaseLabel, parseLocalDate, WEEKDAY_SHORT, postJson } from '@/lib/dayTypes';
 import { colors, fonts, label, box, display, btnDark } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
 import Workout from '@/components/Workout';
@@ -27,6 +28,11 @@ export default function DashboardPage() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [askSkip, setAskSkip] = useState(false);
+  const router = useRouter();
+  // "Not now" on the missed-log pop-up lasts for the rest of the day, per slot.
+  const [snoozed, setSnoozed] = useState(() => {
+    try { return typeof window !== 'undefined' && window.sessionStorage.getItem('px_missed_snooze'); } catch { return null; }
+  });
 
   if (authLoading || loading) return null;
 
@@ -89,9 +95,33 @@ export default function DashboardPage() {
   }
 
   const canSkip = !rest && today.status === 'confirmed' && today.day_type !== 'game';
+  const dayKey = `${today.id}:${new Date().toDateString()}`;
+  const missed = isMissedLog(today) && snoozed !== dayKey;
+  const missedDate = slotDate(today, 0);
+  function snooze() {
+    try { window.sessionStorage.setItem('px_missed_snooze', dayKey); } catch {}
+    setSnoozed(dayKey);
+  }
 
   return (
     <AppFrame phaseLabel={phaseLabel(profile.phase, profile.week_in_phase)}>
+      {missed && (
+        <div role="dialog" aria-modal="true" aria-label="Did you throw?" style={{ position: 'fixed', inset: 0, zIndex: 50, backgroundColor: 'rgba(0,0,0,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div style={{ ...box, width: '100%', maxWidth: '400px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={label}>{WEEKDAY_SHORT[missedDate.getDay()]} {MONTHS[missedDate.getMonth()]} {missedDate.getDate()}</div>
+            <h2 style={{ ...display('40px'), margin: 0 }}>Did you throw?</h2>
+            <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.5 }}>
+              We never got your log for {dayLabel(today.day_type, today.slot_number, profile.days_per_week)}. Tell us what happened and we&apos;ll set up your next session.
+            </p>
+            <button type="button" disabled={busy} onClick={() => router.push('/report?late=1')} style={btnDark(busy)}>Yes, I threw. Log it</button>
+            <button type="button" disabled={busy} onClick={skipToday} style={btnDark(busy)}>{busy ? 'Saving…' : "No, I didn't throw"}</button>
+            <button type="button" disabled={busy} onClick={snooze} style={{ background: 'none', border: 'none', color: colors.onBlueMuted, fontSize: '14px', textDecoration: 'underline', cursor: 'pointer', minHeight: '44px', padding: 0 }}>
+              Not yet, I&apos;ll throw it today
+            </button>
+            {actionError && <p style={{ margin: 0, fontSize: '14px', color: colors.amber }}>{actionError}</p>}
+          </div>
+        </div>
+      )}
       {rest ? (
         <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '26px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

@@ -244,11 +244,11 @@ export default function OnboardingPage() {
       }
     }
 
-    // --- Save the questionnaire answers to the auto-created profile row ---
+    // --- Save the questionnaire answers to the profile row ---
+    // upsert: an account created before the profile trigger existed has no row to update.
     const { error: profileError } = await supabase
       .from('profiles')
-      .update(toProfileUpdate(form))
-      .eq('id', userId);
+      .upsert({ id: userId, ...toProfileUpdate(form) }, { onConflict: 'id' });
 
     if (profileError) {
       setSubmitting(false);
