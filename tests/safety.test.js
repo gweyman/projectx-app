@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { setup, current, playDay, runPreSessionCheck } from './helpers';
+import { setup, current, playDay, runPreSessionCheck, runSessionReport } from './helpers';
 
 describe('pain rules', () => {
   it('first pain flag sends the next slot to Deload', async () => {
@@ -58,5 +58,31 @@ describe('pre-session soreness ladder', () => {
     expect(after.day_type).toBe('off');
     expect(after.soreness_adjustment.message).toMatch(/too sore to throw/i);
     expect(after.soreness_adjustment.message).not.toMatch(/dialed back/i);
+  });
+});
+
+describe('Deload day is a real workout', () => {
+  it('a pain-triggered Deload carries 60 ft and 25 throws, and can be completed', async () => {
+    const { tables: t, db } = await setup();
+    await playDay(t, db, { pain: true });
+    const d = current(t);
+    expect(d.day_type).toBe('deload');
+    expect(d.target_distance).toBe(60);
+    expect(d.target_throw_count).toBe(25);
+    expect(d.target_throw_count_min).toBeLessThanOrEqual(25);
+    await playDay(t, db);
+    expect(current(t).day_type).not.toBe('deload');
+  });
+  it('a two-misses-with-soreness Deload carries the same numbers', async () => {
+    const { tables: t, db } = await setup();
+    for (let i = 0; i < 2; i++) {
+      const s = current(t);
+      await runPreSessionCheck(db, 'u1', s.id, 2);
+      const s2 = current(t);
+      await runSessionReport(db, 'u1', { sessionId: s2.id, soreness: 5, rpe: 6, fatigue: 3, painFlag: false,
+        actualVelocity: Math.round(s2.target_velocity * 0.85 * 10) / 10, actualDistance: Math.round(s2.target_distance * 0.85), throwCount: Math.max(1, s2.target_throw_count - 12) });
+    }
+    expect(current(t).day_type).toBe('deload');
+    expect(current(t).target_distance).toBe(60);
   });
 });
