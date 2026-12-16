@@ -1,0 +1,107 @@
+import { describe, it, expect } from 'vitest';
+import { setup, current, slot, playDay, runPreSessionCheck } from './helpers';
+import { runMarkUnavailable } from '@/lib/sessionReport';
+
+const skip = (db, t) => runMarkUnavailable(db, 'u1', { sessionId: current(t).id });
+
+describe('"I can\'t throw today"', () => {
+  it('skips the slot, moves on, and trims the next throwing day by 8%', async () => {
+    const { tables: t, db } = await setup();
+    const first = current(t);
+    const next = { ...slot(t, 2) };
+    await skip(db, t);
+    expect(first.status).toBe('skipped_unavailable');
+    expect(t.profiles[0].current_slot_number).toBe(2);
+    const now = current(t);
+    expect(now.target_throw_count).toBe(Math.max(5, Math.round(next.target_throw_count * 0.92)));
+    expect(now.target_throw_count_min).toBeLessThanOrEqual(now.target_throw_count);
+    expect(now.target_velocity).toBe(next.target_velocity);
+    expect(now.soreness_adjustment.message).toMatch(/missed your last scheduled slot/i);
+  });
+
+  it('only trims distance above 120 ft', async () => {
+    const { tables: t, db } = await setup();
+    const next = { ...slot(t, 2) };
+    await skip(db, t);
+    if (Number(next.target_distance) <= 120) expect(Number(current(t).target_distance)).toBe(Number(next.target_distance));
+  });
+
+  it('trims only the next throwing day, not the one after', async () => {
+    const { tables: t, db } = await setup();
+    await skip(db, t);
+    expect(slot(t, 2).soreness_adjustment?.reason).toBe('unavailable_reduction');
+    expect(slot(t, 3).day_type).not.toBe('off');
+    expect(slot(t, 3).soreness_adjustment).toBeFalsy();
+  });
+
+  it('the trim survives the arm check', async () => {
+    const { tables: t, db } = await setup();
+    await skip(db, t);
+    await runPreSessionCheck(db, 'u1', current(t).id, 2);
+    expect(current(t).soreness_adjustment.message).toMatch(/missed your last scheduled slot/i);
+  });
+
+  it('a skipped slot is never a miss: three skips in a row cause no Deload or Recovery', async () => {
+    const { tables: t, db } = await setup();
+    for (let i = 0; i < 3; i++) await skip(db, t);
+    expect(['deload', 'recovery']).not.toContain(current(t).day_type);
+    expect(t.profiles[0].current_slot_number).toBe(4);
+  });
+
+  it('a trimmed day does not pull the next target down', async () => {
+    const { tables: t, db } = await setup();
+    const planned = { ...slot(t, 2) }; // Light Catch, trimmed after the skip
+    await skip(db, t);
+    while (current(t).slot_number < 9) await playDay(t, db);
+    const later = current(t);
+    expect(later.day_type).toBe(planned.day_type);
+    expect(later.target_throw_count).toBe(planned.target_throw_count);
+  });
+
+  it('when the next slot is a rest day, the following throwing day is trimmed', async () => {
+    const { tables: t, db } = await setup(); // 4-day: Mod, LC, Mod, LT, off, off, off
+    for (let i = 0; i < 3; i++) await playDay(t, db);
+    expect(current(t).slot_number).toBe(4);
+    await skip(db, t);
+    for (let i = 0; i < 3; i++) await playDay(t, db); // slots 5,6,7 are rest days
+    const wk2 = current(t);
+    expect(wk2.slot_number).toBe(8);
+    expect(wk2.soreness_adjustment?.reason).toBe('unavailable_reduction');
+  });
+
+  it('a skipped Long Toss comes back at the same target, not a harder one', async () => {
+    const { tables: t, db } = await setup();
+    for (let i = 0; i < 3; i++) await playDay(t, db);
+    const lt = { ...current(t) };
+    expect(lt.day_type).toBe('long_toss');
+    await skip(db, t);
+    for (let i = 0; i < 3; i++) await playDay(t, db);
+    // walk to the next Long Toss
+    while (current(t).day_type !== 'long_toss') await playDay(t, db);
+    const again = current(t);
+    expect(Number(again.target_distance)).toBe(Number(lt.target_distance));
+  });
+
+  it('refuses rest days, other slots, and is safe to call twice', async () => {
+    const { tables: t, db } = await setup();
+    await expect(runMarkUnavailable(db, 'u1', { sessionId: slot(t, 3).id })).rejects.toThrow(/today/i);
+    await skip(db, t);
+    expect(t.profiles[0].current_slot_number).toBe(2);
+    // second call on the already-skipped slot is not "today" any more
+    await expect(runMarkUnavailable(db, 'u1', { sessionId: slot(t, 1).id })).rejects.toThrow();
+    await expect(runMarkUnavailable(db, 'u1', {})).rejects.toThrow(/sessionId/);
+  });
+
+  it('refuses an Off slot', async () => {
+    const { tables: t, db } = await setup();
+    for (let i = 0; i < 4; i++) await playDay(t, db);
+    expect(current(t).day_type).toBe('off');
+    await expect(skip(db, t)).rejects.toThrow(/rest/i);
+  });
+
+  it('keeps the window seven slots wide', async () => {
+    const { tables: t, db } = await setup();
+    await skip(db, t);
+    expect(slot(t, 8)).toBeTruthy();
+  });
+});

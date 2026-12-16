@@ -26,6 +26,7 @@ export default function DashboardPage() {
   const { loading, error, profile, slots, today, reload } = useAthleteData(user?.id);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
+  const [askSkip, setAskSkip] = useState(false);
 
   if (authLoading || loading) return null;
 
@@ -72,6 +73,23 @@ export default function DashboardPage() {
     }
   }
 
+  // "I can't throw today" (or "I didn't throw"): skips this slot. Never a miss.
+  async function skipToday() {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await postJson('/api/session/unavailable', { sessionId: today.id });
+      setAskSkip(false);
+      await reload();
+    } catch (e) {
+      setActionError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canSkip = !rest && today.status === 'confirmed' && today.day_type !== 'game';
+
   return (
     <AppFrame phaseLabel={phaseLabel(profile.phase, profile.week_in_phase)}>
       {rest ? (
@@ -98,6 +116,33 @@ export default function DashboardPage() {
           <Workout session={today} />
           {adjusted?.message && <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5, color: colors.amber }}>{adjusted.message}</p>}
           <Link href="/session" style={btnDark(false)}>{checked ? 'Continue session' : 'Start session'}</Link>
+          {canSkip && !askSkip && (
+            <button
+              type="button"
+              onClick={() => setAskSkip(true)}
+              style={{ background: 'none', border: 'none', color: colors.onBlueMuted, fontSize: '14px', textDecoration: 'underline', cursor: 'pointer', minHeight: '44px', padding: 0 }}
+            >
+              I can&apos;t throw today
+            </button>
+          )}
+          {canSkip && askSkip && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', borderTop: `1px solid ${colors.lineOnBlue}`, paddingTop: '16px' }}>
+              <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5 }}>
+                Skip today? It won&apos;t count against you. Your next session will be trimmed a little to ease you back in.
+              </p>
+              <button type="button" disabled={busy} onClick={skipToday} style={btnDark(busy)}>
+                {busy ? 'Saving…' : 'Yes, skip today'}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setAskSkip(false)}
+                style={{ background: 'none', border: 'none', color: colors.onBlueMuted, fontSize: '14px', textDecoration: 'underline', cursor: 'pointer', minHeight: '44px', padding: 0 }}
+              >
+                Never mind
+              </button>
+            </div>
+          )}
         </div>
       )}
 

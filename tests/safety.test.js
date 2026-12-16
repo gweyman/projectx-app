@@ -20,6 +20,8 @@ describe('pain rules', () => {
   it('pain after clean sessions is a first flag again (Deload, not doctor)', async () => {
     const { tables: t, db } = await setup();
     await playDay(t, db, { pain: true });
+    // Live out the whole Deload week (7 slots), then two clean sessions.
+    for (let i = 0; i < 7; i++) await playDay(t, db);
     await playDay(t, db);
     await playDay(t, db);
     await playDay(t, db, { pain: true });
