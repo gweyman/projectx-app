@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
-import { dayLabel, isRestSlot, targetList, postJson, isPastDay } from '@/lib/dayTypes';
+import { daysForSlot, dayLabel, isRestSlot, targetList, postJson, isPastDay } from '@/lib/dayTypes';
 import { colors, fonts, label, box, display, btnDark, btnBlue, input } from '@/lib/theme';
 
 function Scale({ value, onPick, name }) {
@@ -158,7 +158,7 @@ export default function ReportPage() {
         <Link href="/session" style={{ display: 'inline-flex', alignItems: 'center', minHeight: '44px', fontFamily: fonts.display, fontWeight: 800, fontSize: '18px', letterSpacing: '0.1em', textTransform: 'uppercase', textDecoration: 'none', color: colors.white }}>
           &larr; Session
         </Link>
-        <div style={{ fontSize: '14px', fontWeight: 500, color: colors.muted }}>{dayLabel(today.day_type, today.slot_number, profile?.days_per_week)}</div>
+        <div style={{ fontSize: '14px', fontWeight: 500, color: colors.muted }}>{dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number))}</div>
       </div>
       <h1 style={display('64px')}>Session report</h1>
       {lateOk && today.pre_soreness == null && (

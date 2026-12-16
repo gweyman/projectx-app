@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { useRouter } from 'next/navigation';
-import { dayLabel, dayCode, isRestSlot, isMissedLog, phaseLabel, parseLocalDate, WEEKDAY_SHORT, postJson } from '@/lib/dayTypes';
+import { daysForSlot, dayLabel, dayCode, isRestSlot, isMissedLog, phaseLabel, parseLocalDate, WEEKDAY_SHORT, postJson } from '@/lib/dayTypes';
 import { colors, fonts, label, box, display, btnDark } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
 import Workout from '@/components/Workout';
@@ -111,7 +111,7 @@ export default function DashboardPage() {
             <div style={label}>{WEEKDAY_SHORT[missedDate.getDay()]} {MONTHS[missedDate.getMonth()]} {missedDate.getDate()}</div>
             <h2 style={{ ...display('40px'), margin: 0 }}>Did you throw?</h2>
             <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.5 }}>
-              We never got your log for {dayLabel(today.day_type, today.slot_number, profile.days_per_week)}. Tell us what happened and we&apos;ll set up your next session.
+              We never got your log for {dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number))}. Tell us what happened and we&apos;ll set up your next session.
             </p>
             <button type="button" disabled={busy} onClick={() => router.push('/report?late=1')} style={btnDark(busy)}>Yes, I threw. Log it</button>
             <button type="button" disabled={busy} onClick={skipToday} style={btnDark(busy)}>{busy ? 'Saving…' : "No, I didn't throw"}</button>
@@ -140,7 +140,7 @@ export default function DashboardPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div style={label}>{todayLine}</div>
             <h1 style={{ ...display('clamp(48px, 20vw, 84px)'), lineHeight: 0.88 }}>
-              {dayLabel(today.day_type, today.slot_number, profile.days_per_week)}
+              {dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number))}
             </h1>
           </div>
           <Workout session={today} />
@@ -184,7 +184,7 @@ export default function DashboardPage() {
           {week.map((s, i) => {
             const d = slotDate(s, i);
             const isToday = i === 0;
-            const code = dayCode(s.day_type, s.slot_number, profile.days_per_week);
+            const code = dayCode(s.day_type, s.slot_number, daysForSlot(profile, s.slot_number));
             const hot = s.day_type === 'long_toss';
             return (
               <div
@@ -208,7 +208,7 @@ export default function DashboardPage() {
           })}
         </div>
         <div style={{ fontSize: '12px', color: colors.onBlueMuted, paddingLeft: '2px' }}>
-          {legend(week, profile.days_per_week)}
+          {legend(week, profile)}
         </div>
       </div>
     </AppFrame>
@@ -216,12 +216,12 @@ export default function DashboardPage() {
 }
 
 // "A, B Hybrid · LC Light Catch" built from the day types actually in the week.
-function legend(week, daysPerWeek) {
+function legend(week, profile) {
   const seen = new Map();
   for (const s of week) {
-    const code = dayCode(s.day_type, s.slot_number, daysPerWeek);
+    const code = dayCode(s.day_type, s.slot_number, daysForSlot(profile, s.slot_number));
     if (seen.has(code)) continue;
-    const name = dayLabel(s.day_type, s.slot_number, daysPerWeek);
+    const name = dayLabel(s.day_type, s.slot_number, daysForSlot(profile, s.slot_number));
     seen.set(code, name.startsWith('Hybrid') ? 'Hybrid' : name);
   }
   const hybrid = [...seen.entries()].filter(([, n]) => n === 'Hybrid').map(([c]) => c);

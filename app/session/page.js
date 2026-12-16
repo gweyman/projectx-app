@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
-import { dayLabel, isRestSlot, phaseLabel, parseLocalDate, WEEKDAY_SHORT, postJson } from '@/lib/dayTypes';
+import { daysForSlot, dayLabel, isRestSlot, phaseLabel, parseLocalDate, WEEKDAY_SHORT, postJson } from '@/lib/dayTypes';
 import { colors, fonts, label, box, display, btnDark, btnBlue } from '@/lib/theme';
 import Workout from '@/components/Workout';
 
@@ -119,7 +119,7 @@ export default function SessionPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={label}>{dateLine}</div>
           <h1 style={{ ...display('clamp(48px, 20vw, 84px)'), lineHeight: 0.88 }}>
-            {dayLabel(today.day_type, today.slot_number, profile.days_per_week)}
+            {dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number))}
           </h1>
         </div>
         <Workout session={today} />

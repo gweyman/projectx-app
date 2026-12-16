@@ -210,3 +210,31 @@ describe('stepped intake', () => {
     expect(profileToForm(null)).toEqual(EMPTY_FORM);
   });
 });
+
+import { checkProfileEdit, checkNumbers, EDITABLE_COLUMNS } from '@/lib/profileEdit';
+
+describe('profile edits', () => {
+  const ok = { firstName: ' Jake ', lastName: 'Smith', arm: 'Right', position: 'Pitcher', level: 'High school varsity', goal: 'Velocity development — add mph', equipment: ['Radar gun', 'bogus'], gameDate: '', notes: '  ' };
+  it('saves trimmed values and drops unknown equipment', () => {
+    const r = checkProfileEdit(ok);
+    expect(r.update.first_name).toBe('Jake');
+    expect(r.update.equipment).toEqual(['Radar gun']);
+    expect(r.update.game_date).toBeNull();
+    expect(r.update.notes).toBeNull();
+    expect(Object.keys(r.update).sort()).toEqual([...EDITABLE_COLUMNS].sort());
+  });
+  it('refuses blanks and values that are not options', () => {
+    expect(checkProfileEdit({ ...ok, firstName: ' ' }).error).toBeTruthy();
+    expect(checkProfileEdit({ ...ok, arm: 'Both' }).error).toBeTruthy();
+    expect(checkProfileEdit({ ...ok, gameDate: 'soon' }).error).toBeTruthy();
+  });
+  it('numbers can only go up', () => {
+    const cur = { top_velocity_mph: 85, long_toss_max_ft: 200 };
+    expect(checkNumbers({ velocity: '84', longToss: '' }, cur).error).toMatch(/already 85/);
+    expect(checkNumbers({ velocity: '', longToss: '200' }, cur).error).toMatch(/already 200/);
+    expect(checkNumbers({ velocity: '', longToss: '' }, cur).error).toBeTruthy();
+    expect(checkNumbers({ velocity: '87', longToss: '230' }, cur).update).toEqual({ top_velocity_mph: 87, long_toss_max_ft: 230 });
+    expect(checkNumbers({ velocity: '70', longToss: '' }, { top_velocity_mph: null }).update).toEqual({ top_velocity_mph: 70 });
+    expect(checkNumbers({ velocity: '120', longToss: '' }, cur).error).toBeTruthy();
+  });
+});

@@ -7,7 +7,9 @@ import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { createClient } from '@/lib/supabaseClient';
 import { phaseLabel, postJson } from '@/lib/dayTypes';
-import { colors, fonts, label, box, display, btnDark, btnOutline } from '@/lib/theme';
+import { DAYS_OPTIONS } from '@/lib/intake';
+import { checkNumbers } from '@/lib/profileEdit';
+import { colors, fonts, label, box, display, btnDark, btnOutline, input } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
 
 function Row({ name, value, first }) {
@@ -28,6 +30,12 @@ export default function ProfilePage() {
   const [untouched, setUntouched] = useState(false);
   const [redoing, setRedoing] = useState(false);
   const [redoError, setRedoError] = useState(null);
+  const [days, setDays] = useState('');
+  const [daysMsg, setDaysMsg] = useState(null);
+  const [daysBusy, setDaysBusy] = useState(false);
+  const [nums, setNums] = useState({ velocity: '', longToss: '' });
+  const [numsMsg, setNumsMsg] = useState(null);
+  const [numsBusy, setNumsBusy] = useState(false);
 
   // A few intake answers that the shared hook does not load.
   useEffect(() => {
@@ -35,7 +43,7 @@ export default function ProfilePage() {
     let active = true;
     createClient()
       .from('profiles')
-      .select('goal, game_date, arm, position, level, season_status, shutdown, top_velocity_mph, long_toss_max_ft')
+      .select('goal, game_date, arm, position, level, season_status, shutdown, top_velocity_mph, long_toss_max_ft, days_per_week, prev_days_per_week, days_change_slot')
       .eq('id', user.id)
       .maybeSingle()
       .then(({ data }) => {
@@ -65,6 +73,40 @@ export default function ProfilePage() {
     router.refresh();
   }
 
+  const cur = profile?.current_slot_number ?? 1;
+  const pending = extra.days_change_slot != null && extra.days_change_slot > cur;
+  const daysShown = extra.days_per_week ?? profile?.days_per_week;
+  const startsIn = pending ? extra.days_change_slot - cur : null;
+
+  async function changeDays() {
+    setDaysBusy(true);
+    setDaysMsg(null);
+    try {
+      const r = await postJson('/api/plan/days', { daysPerWeek: days });
+      setDaysMsg(r.unchanged ? 'That is already your schedule.' : r.reverted ? 'Back to your original schedule.' : 'Saved. It starts with your next full week.');
+      setDays('');
+      router.refresh();
+      const { data } = await createClient().from('profiles').select('days_per_week, prev_days_per_week, days_change_slot').eq('id', user.id).maybeSingle();
+      setExtra((x) => ({ ...x, ...(data ?? {}) }));
+    } catch (e) {
+      setDaysMsg(e.message);
+    }
+    setDaysBusy(false);
+  }
+
+  async function saveNumbers() {
+    setNumsMsg(null);
+    const r = checkNumbers(nums, extra);
+    if (r.error) return setNumsMsg(r.error);
+    setNumsBusy(true);
+    const { error } = await createClient().from('profiles').update(r.update).eq('id', user.id);
+    setNumsBusy(false);
+    if (error) return setNumsMsg(`We couldn't save that: ${error.message}`);
+    setExtra((x) => ({ ...x, ...r.update }));
+    setNums({ velocity: '', longToss: '' });
+    setNumsMsg('Saved. Nice work.');
+  }
+
   async function redoSetup() {
     setRedoing(true);
     setRedoError(null);
@@ -88,7 +130,7 @@ export default function ProfilePage() {
       <div style={{ ...box, padding: '12px 20px 20px' }}>
         <Row first name="Name" value={name} />
         <Row name="Email" value={user?.email} />
-        <Row name="Throwing days" value={profile?.days_per_week} />
+        <Row name="Throwing days" value={daysShown} />
         <Row name="Arm" value={extra.arm} />
         <Row name="Position" value={extra.position} />
         <Row name="Level" value={extra.level} />
@@ -99,6 +141,48 @@ export default function ProfilePage() {
         <Row name="Goal" value={extra.goal} />
         <Row name="First game" value={extra.game_date} />
       </div>
+
+      <Link href="/profile/edit" style={{ ...btnDark(false), textAlign: 'center', textDecoration: 'none' }}>Edit profile</Link>
+
+      {profile?.program_ready && (
+        <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={label}>Throwing days</div>
+          <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5 }}>
+            {pending
+              ? `Changing to ${daysShown}. It starts with your next full week (in ${startsIn} ${startsIn === 1 ? 'day' : 'days'}). Until then your current week stays as it is.`
+              : 'Need a different number of days? A change starts with your next full week, so this week stays as planned.'}
+          </p>
+          <select aria-label="Throwing days per week" value={days} onChange={(e) => setDays(e.target.value)} style={input}>
+            <option value="">{pending ? 'Change it again…' : 'Choose days per week…'}</option>
+            {DAYS_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+          {daysMsg && <p role="status" style={{ margin: 0, fontSize: '14px', color: colors.amber }}>{daysMsg}</p>}
+          <button type="button" disabled={!days || daysBusy} onClick={changeDays} style={{ ...btnOutline, opacity: !days || daysBusy ? 0.5 : 1 }}>
+            {daysBusy ? 'Saving…' : 'Change my days'}
+          </button>
+        </div>
+      )}
+
+      {profile?.program_ready && (
+        <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={label}>My numbers</div>
+          <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5 }}>
+            Numbers only go up. Threw harder or longer than your max? Enter the new number.
+          </p>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '14px', color: colors.onBlueMuted }}>
+            New top velocity (mph){extra.top_velocity_mph != null ? `, now ${extra.top_velocity_mph}` : ''}
+            <input inputMode="numeric" value={nums.velocity} onChange={(e) => setNums((n) => ({ ...n, velocity: e.target.value.replace(/\D/g, '') }))} style={input} />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '14px', color: colors.onBlueMuted }}>
+            New long toss max (ft){extra.long_toss_max_ft != null ? `, now ${extra.long_toss_max_ft}` : ''}
+            <input inputMode="numeric" value={nums.longToss} onChange={(e) => setNums((n) => ({ ...n, longToss: e.target.value.replace(/\D/g, '') }))} style={input} />
+          </label>
+          {numsMsg && <p role="status" style={{ margin: 0, fontSize: '14px', color: colors.amber }}>{numsMsg}</p>}
+          <button type="button" disabled={numsBusy} onClick={saveNumbers} style={{ ...btnOutline, opacity: numsBusy ? 0.5 : 1 }}>
+            {numsBusy ? 'Saving…' : 'Save new number'}
+          </button>
+        </div>
+      )}
 
       {!profile?.program_ready && (
         <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '14px' }}>

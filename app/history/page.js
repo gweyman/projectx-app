@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { createClient } from '@/lib/supabaseClient';
-import { dayLabel, phaseLabel, parseLocalDate, WEEKDAY_SHORT } from '@/lib/dayTypes';
+import { daysForSlot, dayLabel, phaseLabel, parseLocalDate, WEEKDAY_SHORT } from '@/lib/dayTypes';
 import { colors, fonts, label, box, display, btnDark } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
 
@@ -100,7 +100,7 @@ export default function HistoryPage() {
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '24px', letterSpacing: '0.02em', textTransform: 'uppercase', lineHeight: 1.05 }}>
-                      {dayLabel(r.day_type, r.slot_number, profile.days_per_week)}
+                      {dayLabel(r.day_type, r.slot_number, daysForSlot(profile, r.slot_number))}
                     </div>
                     <div style={{ fontSize: '14px', color: colors.onBlueMuted, marginTop: '2px' }}>
                       {skipped ? 'Missed' : parts.join(' · ') || 'Logged'}

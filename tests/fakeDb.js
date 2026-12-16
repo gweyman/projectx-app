@@ -4,7 +4,7 @@ export function makeDb(tables, userId) {
     const st = { op: 'select', filters: [], order: null, limit: null, patch: null, row: null, wantRows: false };
     const run = () => {
       let rows = tables[table];
-      const match = (r) => st.filters.every(([k, f, v]) => f === 'eq' ? r[k] === v : f === 'lt' ? r[k] < v : f === 'is' ? (r[k] ?? null) === v : f === 'in' ? v.includes(r[k]) : true);
+      const match = (r) => st.filters.every(([k, f, v]) => f === 'eq' ? r[k] === v : f === 'lt' ? r[k] < v : f === 'gte' ? r[k] >= v : f === 'is' ? (r[k] ?? null) === v : f === 'in' ? v.includes(r[k]) : true);
       if (st.op === 'insert') { const arr = Array.isArray(st.row) ? st.row : [st.row]; arr.forEach((r) => rows.push({ id: 'id' + Math.random().toString(36).slice(2), ...r })); return { data: null, error: null }; }
       let hit = rows.filter(match);
       if (st.op === 'update') { hit.forEach((r) => Object.assign(r, st.patch)); return { data: st.wantRows ? hit.map((r) => ({ id: r.id })) : null, error: null }; }
@@ -20,6 +20,7 @@ export function makeDb(tables, userId) {
       delete() { st.op = 'delete'; return b; },
       eq(k, v) { st.filters.push([k, 'eq', v]); return b; },
       lt(k, v) { st.filters.push([k, 'lt', v]); return b; },
+      gte(k, v) { st.filters.push([k, 'gte', v]); return b; },
       is(k, v) { st.filters.push([k, 'is', v]); return b; },
       in(k, v) { st.filters.push([k, 'in', v]); return b; },
       order(k, o) { st.order = [k, o?.ascending !== false]; return b; },
