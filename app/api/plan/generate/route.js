@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { generateInitialPlan } from '@/lib/planGenerator';
+import { REQUIRED_STEPS } from '@/lib/intake';
 
 // Server-only. This is the boundary that keeps the algorithm engine
 // (and the Jaeger chart specifically — "backend only, never expose to
@@ -19,7 +20,7 @@ export async function POST() {
   // feeds the algorithm.
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('days_per_week, velocity, pulldown, program_ready')
+    .select('days_per_week, velocity, pulldown, program_ready, intake_step')
     .eq('id', user.id)
     .single();
 
@@ -31,6 +32,11 @@ export async function POST() {
     // Plan already generated — don't double-insert a second 7-day window
     // (e.g. the athlete hit back/refresh after success).
     return NextResponse.json({ ok: true, alreadyGenerated: true });
+  }
+
+  // The plan is built from the setup answers, so steps 1-4 must be saved first.
+  if ((profile.intake_step ?? 0) < REQUIRED_STEPS || !profile.days_per_week) {
+    return NextResponse.json({ error: 'Finish the setup questions first.' }, { status: 409 });
   }
 
   try {
