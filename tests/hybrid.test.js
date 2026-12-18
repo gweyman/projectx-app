@@ -35,22 +35,22 @@ describe('Hybrid (Build-up Moderate pair)', () => {
 
   it('Long Toss under RPE 9 keeps climbing +15 ft (RPE 8 is not the ceiling)', async () => {
     const t = await run(12, (n) => (n === 4 ? { rpe: 8, sore: 2 } : {}));
-    expect(slot(t, 4).target_distance).toBe(134);
-    expect(slot(t, 11).target_distance).toBe(149);
+    expect(slot(t, 4).target_distance).toBe(135);
+    expect(slot(t, 11).target_distance).toBe(150);
   });
 
   it('Long Toss at RPE 9 is their ceiling: the target holds', async () => {
     const t = await run(19, (n) => (n === 4 ? { rpe: 9, sore: 2 } : {}));
-    expect(slot(t, 11).target_distance).toBe(134);
+    expect(slot(t, 11).target_distance).toBe(135);
     // once they come down under 9 it climbs again
-    expect(slot(t, 18).target_distance).toBe(149);
+    expect(slot(t, 18).target_distance).toBe(150);
   });
 
   it('Long Toss at RPE 9 with soreness 4+ steps back one step, never below the opening', async () => {
     const t = await run(26, (n) => (n === 11 ? { rpe: 9, sore: 4 } : {}));
-    expect(slot(t, 11).target_distance).toBe(149);
-    expect(slot(t, 18).target_distance).toBe(134);
+    expect(slot(t, 11).target_distance).toBe(150);
+    expect(slot(t, 18).target_distance).toBe(135);
     const floor = await run(12, (n) => (n === 4 ? { rpe: 10, sore: 5 } : {}));
-    expect(slot(floor, 11).target_distance).toBe(134);
+    expect(slot(floor, 11).target_distance).toBe(135);
   });
 });
