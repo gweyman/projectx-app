@@ -7,7 +7,8 @@ import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { createClient } from '@/lib/supabaseClient';
 import { phaseLabel, postJson } from '@/lib/dayTypes';
-import { DAYS_OPTIONS } from '@/lib/intake';
+import { weekdaysText, checkWeekdays } from '@/lib/weekdays';
+import WeekdayPicker from '@/components/WeekdayPicker';
 import { checkNumbers } from '@/lib/profileEdit';
 import { colors, fonts, label, box, display, btnDark, btnOutline, input } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
@@ -30,7 +31,7 @@ export default function ProfilePage() {
   const [untouched, setUntouched] = useState(false);
   const [redoing, setRedoing] = useState(false);
   const [redoError, setRedoError] = useState(null);
-  const [days, setDays] = useState('');
+  const [days, setDays] = useState(null); // picked weekdays; null until the athlete starts editing
   const [daysMsg, setDaysMsg] = useState(null);
   const [daysBusy, setDaysBusy] = useState(false);
   const [nums, setNums] = useState({ velocity: '', longToss: '' });
@@ -43,7 +44,7 @@ export default function ProfilePage() {
     let active = true;
     createClient()
       .from('profiles')
-      .select('goal, game_date, arm, position, level, season_status, shutdown, top_velocity_mph, long_toss_max_ft, days_per_week, prev_days_per_week, days_change_slot')
+      .select('goal, game_date, arm, position, level, season_status, shutdown, top_velocity_mph, long_toss_max_ft, days_per_week, available_days, prev_days_per_week, days_change_slot')
       .eq('id', user.id)
       .maybeSingle()
       .then(({ data }) => {
@@ -75,18 +76,21 @@ export default function ProfilePage() {
 
   const cur = profile?.current_slot_number ?? 1;
   const pending = extra.days_change_slot != null && extra.days_change_slot > cur;
-  const daysShown = extra.days_per_week ?? profile?.days_per_week;
+  const savedNames = extra.available_days ?? [];
+  const daysShown = savedNames.length ? weekdaysText(savedNames) : extra.days_per_week ?? profile?.days_per_week;
+  const pickedDays = days ?? savedNames;
+  const daysError = days ? checkWeekdays(days) : null;
   const startsIn = pending ? extra.days_change_slot - cur : null;
 
   async function changeDays() {
     setDaysBusy(true);
     setDaysMsg(null);
     try {
-      const r = await postJson('/api/plan/days', { daysPerWeek: days });
-      setDaysMsg(r.unchanged ? 'That is already your schedule.' : r.reverted ? 'Back to your original schedule.' : 'Saved. It starts with your next full week.');
-      setDays('');
+      const r = await postJson('/api/plan/days', { weekdays: days });
+      setDaysMsg(r.unchanged ? 'That is already your schedule.' : 'Saved. It starts with your next full week.');
+      setDays(null);
       router.refresh();
-      const { data } = await createClient().from('profiles').select('days_per_week, prev_days_per_week, days_change_slot').eq('id', user.id).maybeSingle();
+      const { data } = await createClient().from('profiles').select('days_per_week, available_days, prev_days_per_week, days_change_slot').eq('id', user.id).maybeSingle();
       setExtra((x) => ({ ...x, ...(data ?? {}) }));
     } catch (e) {
       setDaysMsg(e.message);
@@ -150,14 +154,12 @@ export default function ProfilePage() {
           <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5 }}>
             {pending
               ? `Changing to ${daysShown}. It starts with your next full week (in ${startsIn} ${startsIn === 1 ? 'day' : 'days'}). Until then your current week stays as it is.`
-              : 'Need a different number of days? A change starts with your next full week, so this week stays as planned.'}
+              : 'Need different days? Pick them above. A change starts with your next full week, so this week stays as planned.'}
           </p>
-          <select aria-label="Throwing days per week" value={days} onChange={(e) => setDays(e.target.value)} style={input}>
-            <option value="">{pending ? 'Change it again…' : 'Choose days per week…'}</option>
-            {DAYS_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
-          </select>
+          <WeekdayPicker value={pickedDays} onChange={setDays} />
+          {daysError && <p role="alert" style={{ margin: 0, fontSize: '14px', color: colors.error }}>{daysError}</p>}
           {daysMsg && <p role="status" style={{ margin: 0, fontSize: '14px', color: colors.amber }}>{daysMsg}</p>}
-          <button type="button" disabled={!days || daysBusy} onClick={changeDays} style={{ ...btnOutline, opacity: !days || daysBusy ? 0.5 : 1 }}>
+          <button type="button" disabled={!days || !!daysError || daysBusy} onClick={changeDays} style={{ ...btnOutline, opacity: !days || daysError || daysBusy ? 0.5 : 1 }}>
             {daysBusy ? 'Saving…' : 'Change my days'}
           </button>
         </div>

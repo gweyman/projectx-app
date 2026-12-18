@@ -119,7 +119,7 @@ export default function SessionPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={label}>{dateLine}</div>
           <h1 style={{ ...display('clamp(48px, 20vw, 84px)'), lineHeight: 0.88 }}>
-            {dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number))}
+            {dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number), today.hybrid_role)}
           </h1>
         </div>
         <Workout session={today} />

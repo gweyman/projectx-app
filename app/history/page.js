@@ -21,7 +21,7 @@ export default function HistoryPage() {
     let active = true;
     createClient()
       .from('sessions')
-      .select('id, slot_number, scheduled_date, day_type, status, actual_throw_count, actual_distance, actual_velocity, rpe, soreness')
+      .select('id, slot_number, scheduled_date, day_type, hybrid_role, status, actual_throw_count, actual_distance, actual_velocity, rpe, soreness')
       .eq('profile_id', user.id)
       .in('status', ['completed', 'skipped_unavailable', 'skipped_soreness'])
       .order('slot_number', { ascending: false })
@@ -100,7 +100,7 @@ export default function HistoryPage() {
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '24px', letterSpacing: '0.02em', textTransform: 'uppercase', lineHeight: 1.05 }}>
-                      {dayLabel(r.day_type, r.slot_number, daysForSlot(profile, r.slot_number))}
+                      {dayLabel(r.day_type, r.slot_number, daysForSlot(profile, r.slot_number), r.hybrid_role)}
                     </div>
                     <div style={{ fontSize: '14px', color: colors.onBlueMuted, marginTop: '2px' }}>
                       {skipped ? 'Missed' : parts.join(' · ') || 'Logged'}

@@ -3,7 +3,7 @@ import { toProfileUpdate, STEPS, stepUpdate } from '@/lib/intake';
 
 // Columns of public.profiles in Supabase project "PX 2.0" (checked 2026-12-15).
 // If a column is added or removed in Supabase, update this list.
-const PROFILE_COLUMNS = new Set('id,first_name,last_name,age,height,weight,grad_year,arm,position,level,velocity,pulldown,innings,shutdown,long_toss_dist,velo_prog,weight_age,squat,bench,deadlift,pullups,arm_health,injury_history,other_limitations,equipment,days_per_week,available_days,goal,game_date,games_per_week,notes,created_at,updated_at,program,program_ready,phase,week_in_phase,current_slot_number,last_deload_at,soreness_streak,subscription_status,beta_expires_at,season_status,season_end,adult_confirmed,healthy_confirmed,long_toss_max_ft,long_toss_max_recency,top_velocity_mph,intake_step,prev_days_per_week,days_change_slot'.split(','));
+const PROFILE_COLUMNS = new Set('id,first_name,last_name,age,height,weight,grad_year,arm,position,level,velocity,pulldown,innings,shutdown,long_toss_dist,velo_prog,weight_age,squat,bench,deadlift,pullups,arm_health,injury_history,other_limitations,equipment,days_per_week,available_days,goal,game_date,games_per_week,notes,created_at,updated_at,program,program_ready,phase,week_in_phase,current_slot_number,last_deload_at,soreness_streak,subscription_status,beta_expires_at,season_status,season_end,adult_confirmed,healthy_confirmed,long_toss_max_ft,long_toss_max_recency,top_velocity_mph,intake_step,prev_days_per_week,days_change_slot,hybrid_graduated'.split(','));
 
 const full = {
   firstName: 'Jake', lastName: 'Smith', adultConfirmed: true, healthyConfirmed: true,

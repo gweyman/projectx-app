@@ -10,14 +10,14 @@ const base = {
   arm: 'Right', position: 'Pitcher', level: 'High school varsity',
   seasonStatus: 'shut_down', shutdown: '2 weeks', seasonEnd: '', gameDate: '2027-03-14', noSeason: false,
   velocity: '87 mph', pulldown: '', longTossMax: '220', longTossRecency: 'Last 4 weeks',
-  daysPerWeek: '4 days', goal: 'Velocity development — add mph', equipment: [],
+  weekdays: ['Mon', 'Tue', 'Thu', 'Fri'], goal: 'Velocity development — add mph', equipment: [],
 };
 
 describe('intake validation', () => {
   it('a complete form has nothing missing', () => expect(missingFields(base)).toEqual([]));
   it('lists every required question when empty', () => {
     const keys = missingFields({}).map((m) => m.key);
-    expect(keys).toEqual(expect.arrayContaining(['firstName', 'adultConfirmed', 'healthyConfirmed', 'arm', 'seasonStatus', 'velocity', 'longTossMax', 'daysPerWeek', 'goal']));
+    expect(keys).toEqual(expect.arrayContaining(['firstName', 'adultConfirmed', 'healthyConfirmed', 'arm', 'seasonStatus', 'velocity', 'longTossMax', 'weekdays', 'goal']));
   });
   it('shut down asks for shutdown length; in season asks when the season ends instead', () => {
     expect(missingFields({ ...base, shutdown: '' }).map((m) => m.key)).toContain('shutdown');
@@ -50,6 +50,7 @@ describe('intake -> profile row', () => {
     expect(r.long_toss_max_ft).toBe(220);
     expect(r.shutdown).toBe('2 weeks');
     expect(r.days_per_week).toBe('4 days');
+    expect(r.available_days).toEqual(['Mon', 'Tue', 'Thu', 'Fri']);
     expect(r.game_date).toBe('2027-03-14');
     expect(r.adult_confirmed).toBe(true);
   });
@@ -149,7 +150,7 @@ import { STEPS, STEP_COUNT, stepMissing, stepUpdate, resumeStep, profileToForm, 
 describe('stepped intake', () => {
   const ok = {
     ...EMPTY_FORM, firstName: 'Jake', lastName: 'Smith', adultConfirmed: true, healthyConfirmed: true, arm: 'Right', position: 'Pitcher', level: 'High school varsity',
-    seasonStatus: 'shut_down', shutdown: '2 weeks', noSeason: true, velocity: '87 mph', longTossMax: '220', longTossRecency: 'Last 4 weeks', daysPerWeek: '4 days', goal: 'Build up arm — ramp-up from time off',
+    seasonStatus: 'shut_down', shutdown: '2 weeks', noSeason: true, velocity: '87 mph', longTossMax: '220', longTossRecency: 'Last 4 weeks', weekdays: ['Mon', 'Tue', 'Thu', 'Fri'], goal: 'Build up arm — ramp-up from time off',
   };
 
   it('has five steps and the required ones together equal everything the form requires', () => {

@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabaseClient';
 import { colors, fonts } from '@/lib/theme';
+import WeekdayPicker from '@/components/WeekdayPicker';
+import { weekdaysText } from '@/lib/weekdays';
 import {
   SEASON_STATUS, SEASON_OPTIONS, SHUTDOWN_OPTIONS, SEASON_END_OPTIONS, GAMES_PER_WEEK_OPTIONS,
-  DAYS_OPTIONS, ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_OPTIONS, RECENCY_OPTIONS,
+  ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_OPTIONS, RECENCY_OPTIONS,
   EQUIPMENT_OPTIONS, VELO_PROG_OPTIONS, WEIGHT_AGE_OPTIONS, UNKNOWN, CAGE_ONLY,
   velocityChoices, pulldownChoices, longTossChoices, missingFields,
   STEPS, STEP_COUNT, EMPTY_FORM, stepMissing, stepUpdate, resumeStep, profileToForm,
@@ -422,11 +424,10 @@ export default function OnboardingPage() {
             <SL num="04" title="Your Program" />
 
             <div style={s.qitem}>
-              <div style={s.fieldLabel}>Days per week you can throw <Req /></div>
-              <div style={s.hint}>Pick the number you can stick to. Your week is built around it.</div>
-              <div style={s.grid3}>
-                {DAYS_OPTIONS.map(v => <Radio key={v} name="daysPerWeek" value={v} label={v} selected={form.daysPerWeek===v} onSelect={setR} />)}
-              </div>
+              <div style={s.fieldLabel}>Which days can you throw? <Req /></div>
+              <div style={s.hint}>Pick the days you can stick to, every week. We spread your harder and easier days across them so your arm gets rest in between. That is why we ask for the days, not just a number. You can change them later in your profile.</div>
+              <WeekdayPicker value={form.weekdays} onChange={(v) => setForm(f => ({ ...f, weekdays: v }))} />
+              {form.weekdays.length > 0 && <div style={{ ...s.hint, marginTop: '10px' }}>{weekdaysText(form.weekdays)}</div>}
             </div>
 
             <div style={{ ...s.qitem, marginBottom: 0 }}>
