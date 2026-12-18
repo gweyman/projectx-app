@@ -197,7 +197,7 @@ export default function DashboardPage() {
                   textAlign: 'center',
                 }}
               >
-                <div style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '13px', whiteSpace: 'nowrap', color: isToday ? '#3A3F4A' : colors.muted }}>
+                <div style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '13px', whiteSpace: 'nowrap', color: isToday ? colors.line : colors.muted }}>
                   {d.getDate()} {WEEKDAY_SHORT[d.getDay()]}
                 </div>
                 <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: code.length > 2 ? '30px' : '40px', lineHeight: 1, marginTop: '8px', color: hot && !isToday ? colors.amber : isToday ? colors.black : colors.white }}>

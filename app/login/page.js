@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabaseClient';
-import { colors, fonts, box, btnDark, input } from '@/lib/theme';
+import { colors, fonts } from '@/lib/theme';
 
 const MIN_PASSWORD = 8;
 
@@ -17,6 +17,7 @@ export default function LoginPage() {
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -40,6 +41,10 @@ export default function LoginPage() {
 
     if (mode === 'signup' && password.length < MIN_PASSWORD) {
       setError(`Your password needs at least ${MIN_PASSWORD} characters.`);
+      return;
+    }
+    if (mode === 'signup' && confirm !== password) {
+      setError("The two passwords don't match.");
       return;
     }
     setLoading(true);
@@ -91,73 +96,105 @@ export default function LoginPage() {
     router.refresh();
   }
 
-  const field = { display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '14px', fontWeight: 600, color: colors.onBlueMuted };
   const signup = mode === 'signup';
+  const mono = { fontFamily: fonts.mono, fontWeight: 600, fontSize: '12px', letterSpacing: '0.08em', color: colors.white };
   const tab = (active) => ({
-    flex: 1, minHeight: '44px', cursor: 'pointer', fontFamily: fonts.display, fontWeight: 800, fontSize: '18px', letterSpacing: '0.08em', textTransform: 'uppercase',
-    border: 'none', borderBottom: `3px solid ${active ? colors.amber : 'transparent'}`, backgroundColor: 'transparent', color: active ? colors.white : colors.onBlueMuted,
+    fontFamily: fonts.display, fontWeight: 800, fontSize: '22px', letterSpacing: '0.08em', textTransform: 'uppercase',
+    color: colors.white, background: 'none', border: 'none', borderBottom: `3px solid ${active ? colors.tan : 'transparent'}`,
+    padding: '0 0 8px', cursor: 'pointer',
   });
+  const underline = (focus) => ({ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: focus ? `2px solid ${colors.blue}` : `1px solid ${colors.line}`, padding: '10px 0 9px' });
+  const bare = { flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', color: colors.white, fontFamily: fonts.body, fontSize: '20px', padding: 0 };
+  const showBtn = { background: 'none', border: 'none', cursor: 'pointer', padding: 0, ...mono, letterSpacing: '0.06em' };
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: colors.black, color: colors.white, display: 'flex', alignItems: 'center', padding: '40px 20px', boxSizing: 'border-box' }}>
-      <div style={{ maxWidth: '430px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '32px' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <Link href="/" style={{ textDecoration: 'none', color: colors.white }}>
-            <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '96px', lineHeight: 0.85, letterSpacing: '0.04em' }}>TRO</div>
-          </Link>
-          <div style={{ fontSize: '16px', color: colors.muted }}>
-            {signup ? 'Start with your email. The setup questions come next, and you can finish them later.' : "Log in to see today's throw."}
-          </div>
-        </div>
+    <form
+      onSubmit={handleSubmit}
+      style={{ maxWidth: '430px', margin: '0 auto', minHeight: '100vh', boxSizing: 'border-box', backgroundColor: colors.black, color: colors.white, fontFamily: fonts.body, padding: '48px 24px 32px', display: 'flex', flexDirection: 'column' }}
+    >
+      <Link href="/" style={{ textDecoration: 'none', color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: '30px', letterSpacing: '0.08em' }}>TRO</Link>
 
-        <form onSubmit={handleSubmit} style={{ ...box, display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div role="tablist" style={{ display: 'flex', borderBottom: `1px solid ${colors.lineOnBlue}`, marginBottom: '4px' }}>
-            <button type="button" role="tab" aria-selected={!signup} onClick={() => switchMode('login')} style={tab(!signup)}>Log in</button>
-            <button type="button" role="tab" aria-selected={signup} onClick={() => switchMode('signup')} style={tab(signup)}>Create account</button>
-          </div>
-          <label style={field}>
-            Email
-            <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} style={input} />
-          </label>
-          <label style={field}>
-            Password
-            <input
-              type={showPw ? 'text' : 'password'}
-              required
-              autoComplete={signup ? 'new-password' : 'current-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              style={input}
-            />
-            <span style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 400, fontSize: '13px' }}>
-              <span>{signup ? `At least ${MIN_PASSWORD} characters` : ''}</span>
-              <button type="button" onClick={() => setShowPw((v) => !v)} style={{ background: 'none', border: 'none', color: colors.onBlueMuted, textDecoration: 'underline', cursor: 'pointer', fontSize: '13px', padding: 0 }}>
-                {showPw ? 'Hide password' : 'Show password'}
-              </button>
-            </span>
-          </label>
-          {error && (
-            <div role="alert" style={{ padding: '10px 14px', border: `1px solid ${colors.amber}`, borderRadius: '4px', fontSize: '14px', color: colors.amber }}>
-              {error}
-            </div>
-          )}
-          {notice && (
-            <div role="status" style={{ padding: '10px 14px', border: `1px solid ${colors.lineOnBlue}`, borderRadius: '4px', fontSize: '14px', color: colors.white }}>
-              {notice}
-            </div>
-          )}
-          <button type="submit" disabled={loading} style={{ ...btnDark(loading), marginTop: '6px' }}>
-            {loading ? (signup ? 'Creating…' : 'Logging in…') : signup ? 'Create account' : 'Log in'}
-          </button>
-        </form>
-
-        <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', color: colors.muted }}>
-          {signup ? 'Already have an account? ' : 'New here? '}
-          <button type="button" onClick={() => switchMode(signup ? 'login' : 'signup')} style={{ background: 'none', border: 'none', color: colors.white, fontWeight: 600, textDecoration: 'underline', cursor: 'pointer', fontSize: '15px', padding: 0 }}>
-            {signup ? 'Log in' : 'Create an account'}
-          </button>
-        </p>
+      <div role="tablist" style={{ display: 'flex', gap: '28px', marginTop: '36px', borderBottom: `1px solid ${colors.line}` }}>
+        <button type="button" role="tab" aria-selected={!signup} onClick={() => switchMode('login')} style={tab(!signup)}>Log in</button>
+        <button type="button" role="tab" aria-selected={signup} onClick={() => switchMode('signup')} style={tab(signup)}>Create account</button>
       </div>
-    </div>
+
+      {signup ? (
+        <h1 style={{ margin: '26px 0 0', fontFamily: fonts.display, fontWeight: 800, fontSize: '72px', lineHeight: 0.88, textTransform: 'uppercase' }}>
+          Your arm.<br /><span style={{ color: colors.tan }}>Your plan.</span>
+        </h1>
+      ) : (
+        <h1 style={{ margin: '30px 0 0', fontFamily: fonts.display, fontWeight: 800, fontSize: '56px', lineHeight: 0.92, textTransform: 'uppercase' }}>
+          Welcome<br />back
+        </h1>
+      )}
+      <div style={{ fontSize: '16px', lineHeight: 1.4, marginTop: signup ? '18px' : '12px' }}>
+        {signup ? 'Make an account, answer a few questions, and get your first throw.' : "Log in to see today's throw."}
+      </div>
+
+      <label style={{ marginTop: '26px', display: 'block' }}>
+        <div style={mono}>EMAIL</div>
+        <div style={underline(signup)}>
+          <input type="email" required autoComplete="email" placeholder={signup ? 'you@email.com' : 'alex@email.com'} value={email} onChange={(e) => setEmail(e.target.value)} style={bare} />
+        </div>
+      </label>
+
+      <label style={{ marginTop: '26px', display: 'block' }}>
+        <div style={mono}>PASSWORD</div>
+        <div style={underline(!signup)}>
+          <input
+            type={showPw ? 'text' : 'password'}
+            required
+            autoComplete={signup ? 'new-password' : 'current-password'}
+            placeholder={signup ? `${MIN_PASSWORD} or more characters` : ''}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            style={bare}
+          />
+          <button type="button" onClick={() => setShowPw((v) => !v)} style={showBtn}>{showPw ? 'HIDE' : 'SHOW'}</button>
+        </div>
+      </label>
+
+      {signup && (
+        <label style={{ marginTop: '26px', display: 'block' }}>
+          <div style={mono}>CONFIRM PASSWORD</div>
+          <div style={underline(false)}>
+            <input type={showPw ? 'text' : 'password'} required autoComplete="new-password" placeholder="Type it again" value={confirm} onChange={(e) => setConfirm(e.target.value)} style={bare} />
+          </div>
+        </label>
+      )}
+
+      {signup && (
+        <div style={{ display: 'flex', gap: '10px', marginTop: '34px' }}>
+          {[['01', 'Account', true], ['02', 'Setup questions', false], ['03', 'First throw', false]].map(([n, t, on]) => (
+            <div key={n} style={{ flex: 1, borderTop: `3px solid ${on ? colors.tan : colors.line}`, paddingTop: '8px' }}>
+              <div style={{ ...mono, fontSize: '11px', letterSpacing: '0.06em' }}>{n}</div>
+              <div style={{ fontSize: '14px', marginTop: '2px' }}>{t}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {error && (
+        <div role="alert" style={{ marginTop: '22px', padding: '10px 14px', border: `1px solid ${colors.error}`, borderRadius: '4px', fontSize: '14px', color: colors.error }}>
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div role="status" style={{ marginTop: '22px', padding: '10px 14px', border: `1px solid ${colors.edge}`, borderRadius: '4px', fontSize: '14px' }}>
+          {notice}
+        </div>
+      )}
+
+      <div style={{ marginTop: 'auto', paddingTop: '28px' }}>
+        <button
+          type="submit"
+          disabled={loading}
+          style={{ boxSizing: 'border-box', minHeight: '58px', width: '100%', border: 'none', borderRadius: '4px', backgroundColor: colors.blue, color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: '25px', letterSpacing: '0.08em', textTransform: 'uppercase', cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.6 : 1 }}
+        >
+          {loading ? (signup ? 'Creating…' : 'Logging in…') : signup ? 'Create account' : 'Log in'}
+        </button>
+      </div>
+    </form>
   );
 }
