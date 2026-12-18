@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { createClient } from '@/lib/supabaseClient';
-import { ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_OPTIONS, EQUIPMENT_OPTIONS } from '@/lib/intake';
+import { ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_OPTIONS, EQUIPMENT_OPTIONS, MOUND_OPTIONS } from '@/lib/intake';
 import { checkProfileEdit } from '@/lib/profileEdit';
 import { colors, label, box, display, btnDark, btnOutline, input } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
@@ -24,7 +24,7 @@ export default function EditProfilePage() {
     let active = true;
     createClient()
       .from('profiles')
-      .select('first_name, last_name, arm, position, level, goal, equipment, game_date, notes')
+      .select('first_name, last_name, arm, position, level, goal, equipment, game_date, notes, mound_distance_ft')
       .eq('id', user.id)
       .maybeSingle()
       .then(({ data: p }) => {
@@ -32,7 +32,7 @@ export default function EditProfilePage() {
         const d = p ?? {};
         setForm({
           firstName: d.first_name ?? '', lastName: d.last_name ?? '', arm: d.arm ?? '', position: d.position ?? '',
-          level: d.level ?? '', goal: d.goal ?? '', equipment: d.equipment ?? [],
+          level: d.level ?? '', goal: d.goal ?? '', moundFt: d.mound_distance_ft != null ? String(Number(d.mound_distance_ft)) : '60.5', equipment: d.equipment ?? [],
           gameDate: /^\d{4}-\d{2}-\d{2}$/.test(d.game_date ?? '') ? d.game_date : '', notes: d.notes ?? '',
         });
       });
@@ -78,6 +78,11 @@ export default function EditProfilePage() {
         <label style={field}>Position{select('position', POSITION_OPTIONS)}</label>
         <label style={field}>Level{select('level', LEVEL_OPTIONS)}</label>
         <label style={field}>Goal{select('goal', GOAL_OPTIONS)}</label>
+        <label style={field}>Mound distance
+          <select value={form.moundFt} onChange={(e) => set('moundFt', e.target.value)} style={input}>
+            {MOUND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
         <label style={field}>First game (optional)<input type="date" value={form.gameDate} onChange={(e) => set('gameDate', e.target.value)} style={input} /></label>
         <div style={field}>
           <span>Equipment you have</span>

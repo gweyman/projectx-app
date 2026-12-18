@@ -239,3 +239,14 @@ describe('profile edits', () => {
     expect(checkNumbers({ velocity: '120', longToss: '' }, cur).error).toBeTruthy();
   });
 });
+
+import { toProfileUpdate as _tpu, moundFeet, moundLabel } from '../lib/intake';
+describe('mound distance', () => {
+  it('defaults to 60 ft 6 in and only accepts the listed distances', () => {
+    expect(moundFeet('')).toBe(60.5);
+    expect(moundFeet('46')).toBe(46);
+    expect(moundFeet('47')).toBe(60.5);
+    expect(moundLabel(60.5)).toBe('60 ft 6 in');
+    expect(moundLabel(50)).toBe('50 ft');
+  });
+});

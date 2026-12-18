@@ -122,7 +122,7 @@ export default function SessionPage() {
             {dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number), today.hybrid_role)}
           </h1>
         </div>
-        <Workout session={today} />
+        <Workout session={today} moundFt={profile?.mound_distance_ft ?? null} />
       </div>
 
       {!checked ? (

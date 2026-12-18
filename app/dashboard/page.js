@@ -143,7 +143,7 @@ export default function DashboardPage() {
               {dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number), today.hybrid_role)}
             </h1>
           </div>
-          <Workout session={today} />
+          <Workout session={today} moundFt={profile?.mound_distance_ft ?? null} />
           {adjusted?.message && <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5, color: colors.amber }}>{adjusted.message}</p>}
           <Link href="/session" style={btnDark(false)}>{checked ? 'Continue session' : 'Start session'}</Link>
           {canSkip && !askSkip && (

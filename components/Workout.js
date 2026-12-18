@@ -1,4 +1,5 @@
 import { colors, fonts } from '@/lib/theme';
+import { moundLabel } from '@/lib/intake';
 
 const num = { fontFamily: fonts.display, fontWeight: 800, fontSize: '58px', lineHeight: 1, color: colors.white };
 const unit = { fontFamily: fonts.display, fontWeight: 700, fontSize: '28px', letterSpacing: '0.04em', textTransform: 'uppercase', color: colors.white };
@@ -6,7 +7,7 @@ const unit = { fontFamily: fonts.display, fontWeight: 700, fontSize: '28px', let
 // The numbers for a session, read like a workout: throws first, then
 // distance / velocity as one pair. Values come straight from the stored
 // session row; nothing is computed here.
-export default function Workout({ session }) {
+export default function Workout({ session, moundFt = null }) {
   if (!session) return null;
   const count = session.target_throw_count_min ?? session.target_throw_count;
   const hasPair = session.target_distance != null || session.target_velocity != null;
@@ -37,6 +38,11 @@ export default function Workout({ session }) {
             </>
           )}
         </div>
+      )}
+      {session.day_type === 'moderate_midslope' && (
+        <p style={{ margin: '6px 0 0', fontSize: '15px', lineHeight: 1.5, color: colors.onBlueMuted }}>
+          Your main throws today are from the mound{moundFt != null ? `, ${moundLabel(moundFt)}` : ''}. Warm up and play catch however you like first.
+        </p>
       )}
     </div>
   );

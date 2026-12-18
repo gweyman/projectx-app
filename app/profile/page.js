@@ -8,6 +8,7 @@ import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { createClient } from '@/lib/supabaseClient';
 import { phaseLabel, postJson } from '@/lib/dayTypes';
 import { weekdaysText, checkWeekdays } from '@/lib/weekdays';
+import { moundLabel } from '@/lib/intake';
 import WeekdayPicker from '@/components/WeekdayPicker';
 import { checkNumbers } from '@/lib/profileEdit';
 import { colors, fonts, label, box, display, btnDark, btnOutline, input } from '@/lib/theme';
@@ -44,7 +45,7 @@ export default function ProfilePage() {
     let active = true;
     createClient()
       .from('profiles')
-      .select('goal, game_date, arm, position, level, season_status, shutdown, top_velocity_mph, long_toss_max_ft, days_per_week, available_days, prev_days_per_week, days_change_slot')
+      .select('goal, game_date, arm, position, level, season_status, shutdown, top_velocity_mph, long_toss_max_ft, days_per_week, available_days, prev_days_per_week, days_change_slot, mound_distance_ft')
       .eq('id', user.id)
       .maybeSingle()
       .then(({ data }) => {
@@ -143,6 +144,7 @@ export default function ProfilePage() {
         <Row name="Top velocity" value={extra.top_velocity_mph != null ? `${extra.top_velocity_mph} mph` : profile?.velocity} />
         <Row name="Long toss max" value={extra.long_toss_max_ft != null ? `${extra.long_toss_max_ft} ft` : null} />
         <Row name="Goal" value={extra.goal} />
+        <Row name="Mound distance" value={extra.mound_distance_ft != null ? moundLabel(extra.mound_distance_ft) : null} />
         <Row name="First game" value={extra.game_date} />
       </div>
 

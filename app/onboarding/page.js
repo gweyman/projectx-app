@@ -9,7 +9,7 @@ import { weekdaysText } from '@/lib/weekdays';
 import {
   SEASON_STATUS, SEASON_OPTIONS, SHUTDOWN_OPTIONS, SEASON_END_OPTIONS, GAMES_PER_WEEK_OPTIONS,
   ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_OPTIONS, RECENCY_OPTIONS,
-  EQUIPMENT_OPTIONS, VELO_PROG_OPTIONS, WEIGHT_AGE_OPTIONS, UNKNOWN, CAGE_ONLY,
+  EQUIPMENT_OPTIONS, VELO_PROG_OPTIONS, WEIGHT_AGE_OPTIONS, UNKNOWN, CAGE_ONLY, MOUND_OPTIONS,
   velocityChoices, pulldownChoices, longTossChoices, missingFields,
   STEPS, STEP_COUNT, EMPTY_FORM, stepMissing, stepUpdate, resumeStep, profileToForm,
 } from '@/lib/intake';
@@ -428,6 +428,14 @@ export default function OnboardingPage() {
               <div style={s.hint}>Pick the days you can stick to, every week. We spread your harder and easier days across them so your arm gets rest in between. That is why we ask for the days, not just a number. You can change them later in your profile.</div>
               <WeekdayPicker value={form.weekdays} onChange={(v) => setForm(f => ({ ...f, weekdays: v }))} />
               {form.weekdays.length > 0 && <div style={{ ...s.hint, marginTop: '10px' }}>{weekdaysText(form.weekdays)}</div>}
+            </div>
+
+            <div style={s.qitem}>
+              <div style={s.fieldLabel}>How far is the mound you throw from?</div>
+              <div style={s.hint}>Younger players throw from 46 or 50 ft. The full field is 60 ft 6 in. Not sure? Leave it on 60 ft 6 in. You can change it later in your profile.</div>
+              <div style={s.grid2}>
+                {MOUND_OPTIONS.map(o => <Radio key={o.value} name="moundFt" value={o.value} label={o.label} selected={form.moundFt===o.value} onSelect={setR} />)}
+              </div>
             </div>
 
             <div style={{ ...s.qitem, marginBottom: 0 }}>
