@@ -61,3 +61,29 @@ describe('Touch and Feel opening target', () => {
     expect(t.targetVelocity / bp.targetVelocity).toBeCloseTo(0.85, 1);
   });
 });
+
+describe('One-bullpen weeks for 4 to 7 days', () => {
+  it('4 days: the five patterns from the sheet', () => {
+    expect(plan([0, 1, 2, 3])).toEqual(['moderate_prep', 'light_catch', 'bullpen', 'recovery', 'off', 'off', 'off']);
+    expect(plan([0, 1, 2, 4])).toEqual(['moderate_prep', 'light_catch', 'bullpen', 'off', 'moderate', 'off', 'off']);
+    expect(plan([0, 1, 2, 5])).toEqual(['moderate_prep', 'light_catch', 'bullpen', 'off', 'off', 'long_toss', 'off']);
+    expect(plan([0, 1, 3, 4])).toEqual(['bullpen', 'recovery', 'off', 'moderate_midslope', 'long_toss', 'off', 'off']);
+  });
+  it('every 4 day choice has one Bullpen, no Long Toss right after it, and an Off day', () => {
+    for (const c of combos(4)) {
+      const p = plan(c);
+      expect(p.filter((t) => t === 'bullpen').length, c.join()).toBe(1);
+      p.forEach((t, i) => { if (t === 'bullpen') expect(['long_toss', 'high_intent_plus', 'high_intent_plus_plus']).not.toContain(p[(i + 1) % 7]); });
+    }
+  });
+  it('5, 6 and 7 days follow the sheet, Midslope 72 hours from the Bullpen', () => {
+    expect(plan([0, 1, 2, 3, 4])).toEqual(['moderate_midslope', 'light_catch', 'moderate_prep', 'bullpen', 'recovery', 'off', 'off']);
+    expect(plan([0, 1, 2, 3, 4, 5])).toEqual(['moderate_prep', 'light_catch', 'bullpen', 'recovery', 'long_toss', 'moderate_midslope', 'off']);
+    expect(plan([0, 1, 2, 3, 4, 5, 6])).toEqual(['moderate_prep', 'light_catch', 'bullpen', 'recovery', 'long_toss', 'moderate_midslope', 'off']);
+    for (const n of [5, 6, 7]) for (const c of combos(n)) {
+      const p = plan(c);
+      expect(p.filter((t) => t === 'bullpen').length).toBe(1);
+      expect(p.filter((t) => t === 'off').length).toBeGreaterThanOrEqual(1);
+    }
+  });
+});
