@@ -5,7 +5,7 @@ import { planWeekByWeekdays } from '@/lib/algorithm/weekPlan';
 import { weekdayIndexOfDate, namesToIndexes } from '@/lib/weekdays';
 
 const NAMES = ['Mon', 'Tue', 'Thu', 'Fri'];
-const expectedFor = (row, names) => planWeekByWeekdays({ weekdays: namesToIndexes(names) })[weekdayIndexOfDate(row.scheduled_date)];
+const expectedFor = (row, names, graduated = false) => planWeekByWeekdays({ weekdays: namesToIndexes(names), graduated })[weekdayIndexOfDate(row.scheduled_date)];
 const sorted = (t) => [...t.sessions].sort((a, b) => a.slot_number - b.slot_number);
 
 describe('plans built from the chosen weekdays', () => {
@@ -22,13 +22,18 @@ describe('plans built from the chosen weekdays', () => {
     }
   });
 
-  it('as the window rolls forward every new day still follows the weekdays', async () => {
+  it('as the window rolls forward every new day still follows the weekdays (Hybrid days, then graduated days)', async () => {
     const { tables: t, db } = await setup({ available_days: NAMES, days_per_week: '4 days' });
     for (let i = 0; i < 24; i++) await playDay(t, db);
-    for (const r of sorted(t)) {
-      const want = expectedFor(r, NAMES);
-      expect(r.day_type, `slot ${r.slot_number}`).toBe(want.day_type);
-      expect(r.hybrid_role ?? null, `slot ${r.slot_number}`).toBe(want.hybrid);
+    const rows = sorted(t);
+    const early = (r) => r.day_type === expectedFor(r, NAMES).day_type && (r.hybrid_role ?? null) === expectedFor(r, NAMES).hybrid;
+    const late = (r) => r.day_type === expectedFor(r, NAMES, true).day_type && (r.hybrid_role ?? null) === expectedFor(r, NAMES, true).hybrid;
+    // Every day matches one plan, and once a day only matches the graduated plan nothing goes back.
+    let graduatedFrom = null;
+    for (const r of rows) {
+      expect(early(r) || late(r), `slot ${r.slot_number}`).toBe(true);
+      if (!early(r) && graduatedFrom == null) graduatedFrom = r.slot_number;
+      if (graduatedFrom != null && r.slot_number >= graduatedFrom) expect(late(r), `slot ${r.slot_number}`).toBe(true);
     }
     expect(t.sessions.length).toBeGreaterThanOrEqual(31);
   });
@@ -64,8 +69,9 @@ describe('plans built from the chosen weekdays', () => {
     for (let i = 0; i < 9; i++) await playDay(t, db);
     const after = sorted(t).filter((x) => x.slot_number >= 8 && x.status !== 'completed');
     for (const x of after) {
-      const want = planWeekByWeekdays({ weekdays: [0, 2, 4] })[weekdayIndexOfDate(x.scheduled_date)];
-      expect(x.day_type, `slot ${x.slot_number}`).toBe(want.day_type);
+      const plain = planWeekByWeekdays({ weekdays: [0, 2, 4] })[weekdayIndexOfDate(x.scheduled_date)];
+      const grad = planWeekByWeekdays({ weekdays: [0, 2, 4], graduated: true })[weekdayIndexOfDate(x.scheduled_date)];
+      expect([plain.day_type, grad.day_type], `slot ${x.slot_number}`).toContain(x.day_type);
     }
   });
 
@@ -82,5 +88,36 @@ describe('plans built from the chosen weekdays', () => {
       expect(t.sessions.some((r) => r.day_type === 'off'), names.join()).toBe(true);
       expect(current(t)).toBeTruthy();
     }
+  });
+
+  it('Hybrid graduation: after the Hybrid days pass at 120 ft the plan switches for good', async () => {
+    const { tables: t, db } = await setup({ available_days: NAMES, days_per_week: '4 days' });
+    for (let i = 0; i < 40 && !t.profiles[0].hybrid_graduated; i++) await playDay(t, db);
+    expect(t.profiles[0].hybrid_graduated).toBe(true);
+    const grad = t.sessions.filter((r) => r.hybrid_role).filter((r) => r.status === 'completed');
+    // both Hybrid A and Hybrid B had to pass at 120 ft first
+    for (const role of ['A', 'B']) {
+      expect(grad.some((r) => r.hybrid_role === role && Number(r.target_distance) >= 120), role).toBe(true);
+    }
+    for (let i = 0; i < 14; i++) await playDay(t, db);
+    const later = sorted(t).filter((r) => r.status === 'completed' || r.status === 'confirmed').slice(-8);
+    const projected = sorted(t).filter((r) => r.status === 'projected');
+    // no Hybrid label on a projected day, and the Long Toss / Moderate days have real targets
+    for (const r of projected) expect(r.hybrid_role ?? null).toBeNull();
+    const lt = later.find((r) => r.day_type === 'long_toss');
+    const mod = later.find((r) => r.day_type === 'moderate');
+    if (lt) { expect(lt.hybrid_role ?? null).toBeNull(); expect(lt.target_distance).toBeGreaterThanOrEqual(135); }
+    if (mod) { expect(mod.hybrid_role ?? null).toBeNull(); expect(mod.target_throw_count).toBe(25); }
+    expect(t.profiles[0].hybrid_graduated).toBe(true);
+  });
+
+  it('a 2 day athlete (one Hybrid C day) graduates into Long Toss', async () => {
+    const { tables: t, db } = await setup({ available_days: ['Mon', 'Thu'], days_per_week: '2 days' });
+    for (let i = 0; i < 70 && !t.profiles[0].hybrid_graduated; i++) await playDay(t, db);
+    expect(t.profiles[0].hybrid_graduated).toBe(true);
+    for (let i = 0; i < 14; i++) await playDay(t, db);
+    const types = sorted(t).filter((r) => r.day_type !== 'off').map((r) => r.day_type);
+    expect(types).toContain('long_toss');
+    expect(sorted(t).filter((r) => r.status === 'projected').every((r) => !r.hybrid_role)).toBe(true);
   });
 });
