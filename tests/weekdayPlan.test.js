@@ -121,3 +121,40 @@ describe('plans built from the chosen weekdays', () => {
     expect(sorted(t).filter((r) => r.status === 'projected').every((r) => !r.hybrid_role)).toBe(true);
   });
 });
+
+describe('Output gate', () => {
+  async function playToOutput(extra = {}) {
+    const { tables: t, db } = await setup({ available_days: NAMES, days_per_week: '4 days', long_toss_max_ft: 200, top_velocity_mph: 87, ...extra });
+    for (let i = 0; i < 160 && t.profiles[0].phase !== 'output'; i++) {
+      await playDay(t, db, { rpe: current(t)?.day_type === 'long_toss' ? 8 : 6 });
+    }
+    return { t, db };
+  }
+
+  it('opens after 4 Long Toss sessions at RPE 8+ at 95% of the reference max, then Output starts', async () => {
+    const { t } = await playToOutput();
+    expect(t.profiles[0].phase).toBe('output');
+    expect(t.profiles[0].week_in_phase).toBe(1);
+    const done = sorted(t).filter((r) => r.day_type === 'long_toss' && r.status === 'completed' && Number(r.rpe) >= 8);
+    expect(done.length).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...done.map((r) => Number(r.actual_distance)))).toBeGreaterThanOrEqual(190);
+  });
+
+  it('does not open early: a 6 RPE Long Toss never counts', async () => {
+    const { tables: t, db } = await setup({ available_days: NAMES, days_per_week: '4 days', long_toss_max_ft: 200 });
+    for (let i = 0; i < 60; i++) await playDay(t, db, { rpe: 6 });
+    expect(t.profiles[0].phase).not.toBe('output');
+  });
+
+  it('after the switch the labelled days are Output days with a High Intent++ day that climbs 2 mph', async () => {
+    const { t, db } = await playToOutput();
+    for (let i = 0; i < 24; i++) await playDay(t, db, { rpe: 6 });
+    const rows = sorted(t);
+    const afterTypes = new Set(rows.filter((r) => r.status === 'projected').map((r) => r.day_type));
+    expect([...afterTypes].every((d) => ['off', 'long_toss', 'light_catch', 'high_intent_plus_plus'].includes(d)), [...afterTypes].join()).toBe(true);
+    const hi = rows.filter((r) => r.day_type === 'high_intent_plus_plus' && r.status === 'completed');
+    expect(hi.length).toBeGreaterThanOrEqual(2);
+    expect(Number(hi[1].target_velocity)).toBeCloseTo(Number(hi[0].target_velocity) + 2, 1);
+    expect(hi[0].target_throw_count).toBe(8);
+  });
+});
