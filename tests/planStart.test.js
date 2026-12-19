@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { generateInitialPlan } from '@/lib/planGenerator';
 
 // Regression (2026-12-19): the setup route did not hand the plan builder the athlete's
@@ -19,6 +19,22 @@ describe('first plan for a long shutdown', () => {
       expect(first.length).toBeGreaterThan(0);
       for (const s of first) expect(Number(s.target_distance)).toBeLessThanOrEqual(60);
       expect(sb.out.sessions.every((s) => s.day_type !== 'long_toss')).toBe(true);
+    });
+  }
+});
+
+describe('same first day whenever the athlete signs up', () => {
+  afterEach(() => vi.useRealTimers());
+  const profile = { days_per_week: '4 days', available_days: ['Mon', 'Tue', 'Thu', 'Fri'], velocity: '85 mph', top_velocity_mph: 85, long_toss_max_ft: 250, shutdown: '1 week', hybrid_graduated: false };
+  for (let day = 14; day <= 20; day++) {
+    it(`sign-up on Dec ${day} starts on Hybrid A`, async () => {
+      vi.useFakeTimers(); vi.setSystemTime(new Date(`2026-12-${day}T15:00:00`));
+      const sb = fakeSupabase();
+      await generateInitialPlan(sb, 'u1', profile);
+      const first = sb.out.sessions[0];
+      expect(first.slot_number).toBe(1);
+      expect(first.hybrid_role).toBe('A');
+      expect(sb.out.sessions.map((s) => s.day_type).slice(0, 3)).toEqual(['moderate', 'light_catch', 'off']);
     });
   }
 });
