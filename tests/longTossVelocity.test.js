@@ -3,10 +3,11 @@ import { longTossVelocityForDistance } from '@/lib/algorithm/jaeger';
 import { setup, current, playDay } from './helpers';
 
 describe('Long Toss velocity follows the chart', () => {
-  it('87 mph, 300 ft max: the same percentage applies to distance and velocity', () => {
+  it('worked back from the top: 15 ft and 3 mph a week, 87 mph and 300 ft at the end', () => {
     expect(longTossVelocityForDistance(300, 87)).toBe(87);
-    expect(longTossVelocityForDistance(225, 87)).toBe(65.3);
-    expect(longTossVelocityForDistance(270, 87)).toBe(78.3);
+    expect(longTossVelocityForDistance(285, 87)).toBe(84);
+    expect(longTossVelocityForDistance(225, 87)).toBe(72);
+    expect(longTossVelocityForDistance(135, 87)).toBe(54);
     expect(longTossVelocityForDistance(360, 87)).toBe(87); // never above the top velocity
     expect(longTossVelocityForDistance(null, 87)).toBeNull();
   });
