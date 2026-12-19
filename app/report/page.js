@@ -125,6 +125,19 @@ export default function ReportPage() {
         <Stat name="FATIGUE" value={f.fatigue} unit="/ 10" />
       </div>
     );
+    if (types.includes('phase_transition')) {
+      return (
+        <Flow close={null}>
+          <div style={mono}>{name} · DONE</div>
+          <h1 style={bigTitle(56)}>New<br /><span style={{ color: colors.tan }}>phase</span></h1>
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>{result.messages?.length ? result.messages.join(' ') : 'Your session is logged and your plan has moved on.'}</p>
+          <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <Link href="/phase" style={redBtn(false)}>See my phase</Link>
+            <Link href="/dashboard" style={whiteBtn}>Back to home</Link>
+          </div>
+        </Flow>
+      );
+    }
     if (types.includes('pain_see_doctor')) {
       return (
         <Flow close={null}>

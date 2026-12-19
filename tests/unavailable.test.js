@@ -5,33 +5,36 @@ import { runMarkUnavailable } from '@/lib/sessionReport';
 const skip = (db, t) => runMarkUnavailable(db, 'u1', { sessionId: current(t).id });
 
 describe('"I can\'t throw today"', () => {
-  it('skips the slot, moves on, and trims the next throwing day by 8%', async () => {
+  it('skips the slot, shifts the week, and makes the day up next slot, trimmed by 8%', async () => {
     const { tables: t, db } = await setup();
-    const first = current(t);
-    const next = { ...slot(t, 2) };
+    const first = { ...current(t) };
     await skip(db, t);
-    expect(first.status).toBe('skipped_unavailable');
+    expect(slot(t, 1).status).toBe('skipped_unavailable');
     expect(t.profiles[0].current_slot_number).toBe(2);
     const now = current(t);
-    expect(now.target_throw_count).toBe(Math.max(5, Math.round(next.target_throw_count * 0.92)));
+    expect(now.day_type).toBe(first.day_type);
+    expect(now.hybrid_role).toBe(first.hybrid_role);
+    expect(now.target_throw_count).toBe(Math.max(5, Math.round(first.target_throw_count * 0.92)));
     expect(now.target_throw_count_min).toBeLessThanOrEqual(now.target_throw_count);
-    expect(now.target_velocity).toBe(next.target_velocity);
+    expect(now.target_velocity).toBe(first.target_velocity);
     expect(now.soreness_adjustment.message).toMatch(/missed your last scheduled slot/i);
+    // the rest of the week moves back one slot: A, LC, off, LC, B, off, off -> skipped, A, LC, off, LC, B, off, off
+    expect([2, 3, 4, 5, 6, 7, 8].map((n) => slot(t, n).day_type)).toEqual(['moderate', 'light_catch', 'off', 'light_catch', 'moderate', 'off', 'off']);
   });
 
   it('only trims distance above 120 ft', async () => {
     const { tables: t, db } = await setup();
-    const next = { ...slot(t, 2) };
+    const first = { ...current(t) };
     await skip(db, t);
-    if (Number(next.target_distance) <= 120) expect(Number(current(t).target_distance)).toBe(Number(next.target_distance));
+    if (Number(first.target_distance) <= 120) expect(Number(current(t).target_distance)).toBe(Number(first.target_distance));
   });
 
-  it('trims only the next throwing day, not the one after', async () => {
+  it('trims only the made-up day, not the one after', async () => {
     const { tables: t, db } = await setup();
     await skip(db, t);
     expect(slot(t, 2).soreness_adjustment?.reason).toBe('unavailable_reduction');
-    expect(slot(t, 4).day_type).not.toBe('off');
-    expect(slot(t, 4).soreness_adjustment).toBeFalsy();
+    expect(slot(t, 3).day_type).toBe('light_catch');
+    expect(slot(t, 3).soreness_adjustment).toBeFalsy();
   });
 
   it('the trim survives the arm check', async () => {
@@ -53,7 +56,7 @@ describe('"I can\'t throw today"', () => {
 
   it('a trimmed day does not pull the next target down', async () => {
     const { tables: t, db } = await setup();
-    const planned = { ...slot(t, 2) }; // Light Catch, trimmed after the skip
+    const planned = { ...current(t) }; // Hybrid A, trimmed when made up after the skip
     await skip(db, t);
     while (current(t).slot_number < 9) await playDay(t, db);
     const later = current(t);
@@ -61,15 +64,16 @@ describe('"I can\'t throw today"', () => {
     expect(later.target_throw_count).toBe(planned.target_throw_count);
   });
 
-  it('when the next slot is a rest day, the following throwing day is trimmed', async () => {
+  it('a skipped day is made up on the very next slot, even when a rest day was next', async () => {
     const { tables: t, db } = await setup(); // 4-day: A, LC, off, LC, B, off, off
     for (let i = 0; i < 4; i++) await playDay(t, db);
     expect(current(t).slot_number).toBe(5);
-    await skip(db, t);
-    for (let i = 0; i < 2; i++) await playDay(t, db); // slots 6 and 7 are rest days
-    const wk2 = current(t);
-    expect(wk2.slot_number).toBe(8);
-    expect(wk2.soreness_adjustment?.reason).toBe('unavailable_reduction');
+    await skip(db, t); // Hybrid B skipped
+    const wk = current(t);
+    expect(wk.slot_number).toBe(6);
+    expect(wk.hybrid_role).toBe('B');
+    expect(wk.soreness_adjustment?.reason).toBe('unavailable_reduction');
+    expect([7, 8, 9, 10].map((n) => slot(t, n).day_type)).toEqual(['off', 'off', 'moderate', 'light_catch']);
   });
 
   it('a skipped Long Toss comes back at the same target, not a harder one', async () => {

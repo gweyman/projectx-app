@@ -70,8 +70,9 @@ export default function DashboardPage() {
     setBusy(true);
     setActionError(null);
     try {
-      await postJson('/api/session/report', { sessionId: today.id, acknowledgeRest: true });
+      const res = await postJson('/api/session/report', { sessionId: today.id, acknowledgeRest: true });
       await reload();
+      if ((res?.flags ?? []).some((x) => x.type === 'phase_transition')) router.push('/phase');
     } catch (e) {
       setActionError(e.message);
     } finally {
