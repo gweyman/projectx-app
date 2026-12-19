@@ -6,7 +6,7 @@ import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { useRouter } from 'next/navigation';
 import { daysForSlot, dayLabel, dayCode, isRestSlot, isMissedLog, phaseLabel, parseLocalDate, WEEKDAY_SHORT, postJson } from '@/lib/dayTypes';
-import { colors, fonts, label, box, display, btnDark } from '@/lib/theme';
+import { colors, fonts, label, box, display, btnDark, btnOutline } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
 import Workout from '@/components/Workout';
 
@@ -24,7 +24,7 @@ function slotDate(slot, index) {
 export default function DashboardPage() {
   // All hooks first, every render, before any early return.
   const { user, loading: authLoading } = useRequireAuth();
-  const { loading, error, profile, slots, today, reload } = useAthleteData(user?.id);
+  const { loading, error, profile, slots, today, reload, daysThrown } = useAthleteData(user?.id);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [askSkip, setAskSkip] = useState(false);
@@ -62,9 +62,9 @@ export default function DashboardPage() {
   const adjusted = today.soreness_adjustment;
   const todayDate = slotDate(today, 0);
   const todayLine = `TODAY · ${WEEKDAY_SHORT[todayDate.getDay()]} ${MONTHS[todayDate.getMonth()]} ${todayDate.getDate()}`;
-  // Only today and the next two slots: targets are set two slots ahead, so
-  // anything further out would be a guess that changes with how sessions go.
-  const week = slots.slice(0, 3);
+  // The next seven days show the day type only. Targets are set two slots
+  // ahead, and later days can change with how sessions go.
+  const week = slots.slice(0, 7);
 
   async function acknowledgeRest() {
     setBusy(true);
@@ -142,21 +142,21 @@ export default function DashboardPage() {
             <h1 style={{ ...display('clamp(48px, 20vw, 84px)'), lineHeight: 0.88 }}>
               {dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number), today.hybrid_role)}
             </h1>
+            <div style={{ width: '89px', height: '5px', backgroundColor: colors.amber }} />
           </div>
           <Workout session={today} moundFt={profile?.mound_distance_ft ?? null} />
           {adjusted?.message && <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5, color: colors.amber }}>{adjusted.message}</p>}
-          <Link href="/session" style={btnDark(false)}>{checked ? 'Continue session' : 'Start session'}</Link>
-          {canSkip && !askSkip && (
-            <button
-              type="button"
-              onClick={() => setAskSkip(true)}
-              style={{ background: 'none', border: 'none', color: colors.onBlueMuted, fontSize: '14px', textDecoration: 'underline', cursor: 'pointer', minHeight: '44px', padding: 0 }}
-            >
-              I can&apos;t throw today
+          <Link href="/session" style={{ ...btnDark(false), border: `2px solid ${colors.white}` }}>{checked ? 'Continue session' : 'Start session'}</Link>
+        </div>
+      )}
+
+      {canSkip && !askSkip && (
+            <button type="button" onClick={() => setAskSkip(true)} style={{ ...btnOutline, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '13px', fontSize: '21px', minHeight: '55px' }}>
+              <span style={{ fontSize: '24px' }}>✕</span>I can&apos;t throw today
             </button>
-          )}
-          {canSkip && askSkip && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', borderTop: `1px solid ${colors.lineOnBlue}`, paddingTop: '16px' }}>
+      )}
+      {canSkip && askSkip && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', border: `1px solid ${colors.edge}`, borderRadius: '4px', padding: '16px' }}>
               <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5 }}>
                 Skip today? It won&apos;t count against you. Your next session will be trimmed a little to ease you back in.
               </p>
@@ -167,52 +167,76 @@ export default function DashboardPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => setAskSkip(false)}
-                style={{ background: 'none', border: 'none', color: colors.onBlueMuted, fontSize: '14px', textDecoration: 'underline', cursor: 'pointer', minHeight: '44px', padding: 0 }}
+                style={{ background: 'none', border: 'none', color: colors.white, fontSize: '14px', textDecoration: 'underline', cursor: 'pointer', minHeight: '44px', padding: 0 }}
               >
                 Never mind
               </button>
             </div>
-          )}
-        </div>
       )}
 
       {actionError && <p style={{ margin: 0, fontSize: '14px', color: colors.error }}>{actionError}</p>}
 
-      <div style={{ ...box, padding: '16px 14px 14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div style={{ ...label, paddingLeft: '2px' }}>Next 3 days</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '13px', letterSpacing: '0.08em' }}>NEXT 7 DAYS</div>
+        <div style={{ display: 'flex', gap: '5px' }}>
           {week.map((s, i) => {
             const d = slotDate(s, i);
             const isToday = i === 0;
             const code = dayCode(s.day_type, s.slot_number, daysForSlot(profile, s.slot_number), s.hybrid_role);
-            const hot = s.day_type === 'long_toss';
+            const off = s.day_type === 'off';
+            const tone = dayTone(s.day_type);
+            const fill = isToday && !off;
             return (
               <div
                 key={s.id}
                 style={{
-                  backgroundColor: isToday ? colors.white : colors.black,
-                  border: `1px solid ${isToday ? colors.white : colors.edge}`,
-                  borderRadius: '4px',
-                  padding: '12px 0 11px',
-                  textAlign: 'center',
+                  flex: 1, minWidth: 0, height: '73px', boxSizing: 'border-box', borderRadius: '3px',
+                  backgroundColor: fill ? tone : colors.black, color: fill ? colors.black : tone,
+                  border: `2px solid ${tone}`,
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '6px',
                 }}
               >
-                <div style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '13px', whiteSpace: 'nowrap', color: isToday ? colors.line : colors.muted }}>
+                <div style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '10px', whiteSpace: 'nowrap', color: fill ? colors.black : colors.white }}>
                   {d.getDate()} {WEEKDAY_SHORT[d.getDay()]}
                 </div>
-                <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: code.length > 2 ? '30px' : '40px', lineHeight: 1, marginTop: '8px', color: hot && !isToday ? colors.amber : isToday ? colors.black : colors.white }}>
-                  {code}
+                <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: off ? '34px' : code.length > 2 ? '18px' : code.length > 1 ? '28px' : '34px', lineHeight: 1 }}>
+                  {off ? '—' : code}
                 </div>
               </div>
             );
           })}
         </div>
-        <div style={{ fontSize: '12px', color: colors.onBlueMuted, paddingLeft: '2px' }}>
-          {legend(week, profile)}
+        <div style={{ fontSize: '12px', color: colors.muted }}>
+          {legend(week, profile)}. Later days can change.
         </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: '8px' }}>
+        {[
+          ['TOP VELO', profile.top_velocity_mph, 'MPH'],
+          ['LONG TOSS', profile.long_toss_max_ft, 'FT'],
+          ['DAYS THROWN', daysThrown, ''],
+        ].map(([name, val, unit]) => (
+          <div key={name} style={{ flex: 1, height: '89px', boxSizing: 'border-box', backgroundColor: colors.card, borderRadius: '3px', padding: '10px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+            <div style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '10px', letterSpacing: '0.04em', lineHeight: 1.3 }}>{name}</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
+              <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '34px', lineHeight: 1 }}>{val != null ? Number(val) : '—'}</div>
+              {unit && val != null && <div style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '10px' }}>{unit}</div>}
+            </div>
+          </div>
+        ))}
       </div>
     </AppFrame>
   );
+}
+
+// Color for a day box: Long Toss green, Recovery red, Light Catch cyan, off days gray, the rest yellow.
+function dayTone(t) {
+  if (t === 'off') return colors.quiet;
+  if (t === 'long_toss') return colors.green;
+  if (t === 'recovery') return colors.uiBlue;
+  if (t === 'light_catch') return colors.cyan;
+  return colors.amber;
 }
 
 // "A, B Hybrid · LC Light Catch" built from the day types actually in the week.
