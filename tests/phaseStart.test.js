@@ -32,21 +32,21 @@ describe('a new phase starts on its own first day', () => {
 });
 
 describe('the athlete is told about a phase only when they move into it', () => {
-  it('one phase_transition on the report that opens Output, none in the weeks after', async () => {
+  it('one message on opening Output, one on moving to Bullpen, none in between', async () => {
     const { tables: t, db } = await setup({ days_per_week: '4 days', hybrid_graduated: true, long_toss_max_ft: 135, top_velocity_mph: 70 });
     const seen = [];
     let after = 0;
-    for (let i = 0; i < 140 && after < 30; i++) {
+    const note = (r) => { for (const f of r.flags ?? []) if (f.type === 'phase_transition') seen.push(f.reason); };
+    for (let i = 0; i < 200 && after < 14; i++) {
       const s = current(t);
-      if (s.day_type === 'off') { const r0 = await runSessionReport(db, U, { sessionId: s.id, acknowledgeRest: true }); if (r0.flags?.some((f) => f.type === 'phase_transition')) seen.push(s.slot_number); if (t.profiles[0].phase === PHASES.OUTPUT) after++; continue; }
+      if (s.day_type === 'off') { note(await runSessionReport(db, U, { sessionId: s.id, acknowledgeRest: true })); if (t.profiles[0].phase === PHASES.BULLPEN) after++; continue; }
       await runPreSessionCheck(db, U, s.id, 2);
       const s2 = current(t);
-      if (s2.day_type === 'off') { const r1 = await runSessionReport(db, U, { sessionId: s2.id, acknowledgeRest: true }); if (r1.flags?.some((f) => f.type === 'phase_transition')) seen.push(s2.slot_number); continue; }
-      const r = await runSessionReport(db, U, { sessionId: s2.id, soreness: 2, rpe: 8, fatigue: 3, painFlag: false, actualVelocity: s2.target_velocity, actualDistance: s2.target_distance, throwCount: s2.target_throw_count });
-      if (r.flags?.some((f) => f.type === 'phase_transition')) seen.push(s2.slot_number);
-      if (t.profiles[0].phase === PHASES.OUTPUT) after++;
+      if (s2.day_type === 'off') { note(await runSessionReport(db, U, { sessionId: s2.id, acknowledgeRest: true })); continue; }
+      note(await runSessionReport(db, U, { sessionId: s2.id, soreness: 2, rpe: 8, fatigue: 3, painFlag: false, actualVelocity: s2.target_velocity, actualDistance: s2.target_distance, throwCount: s2.target_throw_count }));
+      if (t.profiles[0].phase === PHASES.BULLPEN) after++;
     }
-    expect(t.profiles[0].phase).toBe(PHASES.OUTPUT);
-    expect(seen).toHaveLength(1);
+    expect(t.profiles[0].phase).toBe(PHASES.BULLPEN);
+    expect(seen).toEqual(['output', 'bullpen']);
   });
 });
