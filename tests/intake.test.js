@@ -10,14 +10,14 @@ const base = {
   arm: 'Right', position: 'Pitcher', level: 'High school',
   seasonStatus: 'shut_down', shutdown: '2 weeks', seasonEnd: '', gameDate: '2027-03-14', noSeason: false,
   velocity: '87 mph', pulldown: '', longTossMax: '220', longTossRecency: 'Last 4 weeks',
-  weekdays: ['Mon', 'Tue', 'Thu', 'Fri'], goal: 'Velocity development — add mph', equipment: [],
+  daysPerWeek: '4 days', goal: 'Velocity development — add mph', equipment: [],
 };
 
 describe('intake validation', () => {
   it('a complete form has nothing missing', () => expect(missingFields(base)).toEqual([]));
   it('lists every required question when empty', () => {
     const keys = missingFields({}).map((m) => m.key);
-    expect(keys).toEqual(expect.arrayContaining(['firstName', 'birthday', 'arm', 'seasonStatus', 'velocity', 'longTossMax', 'weekdays', 'goal']));
+    expect(keys).toEqual(expect.arrayContaining(['firstName', 'birthday', 'arm', 'seasonStatus', 'velocity', 'longTossMax', 'daysPerWeek', 'goal']));
   });
   it('shut down asks for shutdown length; in season asks when the season ends instead', () => {
     expect(missingFields({ ...base, shutdown: '' }).map((m) => m.key)).toContain('shutdown');
@@ -50,7 +50,6 @@ describe('intake -> profile row', () => {
     expect(r.long_toss_max_ft).toBe(220);
     expect(r.shutdown).toBe('2 weeks');
     expect(r.days_per_week).toBe('4 days');
-    expect(r.available_days).toEqual(['Mon', 'Tue', 'Thu', 'Fri']);
     expect(r.game_date).toBe('2027-03-14');
     expect(r.adult_confirmed).toBe(true);
   });
@@ -100,10 +99,11 @@ describe('plans built from the new answers', () => {
     expect(slot(two.tables, 1).target_distance).toBe(75);
     expect(two.tables.sessions.filter((s) => s.day_type === 'long_toss')).toHaveLength(0);
   });
-  it('a 2-day athlete gets Moderate then Long Toss', async () => {
+  it('a 2-day athlete gets one Hybrid C day and one Light Catch day, with no Long Toss yet', async () => {
     const { tables } = await setup({ days_per_week: '2 days', shutdown: 'Still throwing / not shut down' });
-    const types = tables.sessions.slice(0, 2).map((s) => s.day_type);
-    expect(types).toEqual(['moderate', 'long_toss']);
+    const week = tables.sessions.slice(0, 7);
+    expect(week.map((s) => s.day_type)).toEqual(['moderate', 'off', 'off', 'light_catch', 'off', 'off', 'off']);
+    expect(week[0].hybrid_role).toBe('C');
   });
   it('no velocity and no pulldown starts from the bottom of the Jaeger chart', async () => {
     const none = await setup({ velocity: null, pulldown: null });
@@ -150,7 +150,7 @@ import { birthdayString, ageOn, isMinorBirthday, needsDoctor, agreeMissing, agre
 describe('stepped intake', () => {
   const ok = {
     ...EMPTY_FORM, firstName: 'Jake', lastName: 'Smith', birthMonth: '3', birthDay: '14', birthYear: '2001', arm: 'Right', position: 'Pitcher', level: 'High school',
-    seasonStatus: 'shut_down', shutdown: '2 weeks', noSeason: true, velocity: '87 mph', longTossMax: '220', longTossRecency: 'Last 4 weeks', weekdays: ['Mon', 'Tue', 'Thu', 'Fri'], goal: 'Build up arm — ramp-up from time off',
+    seasonStatus: 'shut_down', shutdown: '2 weeks', noSeason: true, velocity: '87 mph', longTossMax: '220', longTossRecency: 'Last 4 weeks', daysPerWeek: '4 days', goal: 'Build up arm — ramp-up from time off',
   };
 
   it('has five steps and the required ones together equal everything the form requires', () => {

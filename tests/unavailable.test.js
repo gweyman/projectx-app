@@ -30,8 +30,8 @@ describe('"I can\'t throw today"', () => {
     const { tables: t, db } = await setup();
     await skip(db, t);
     expect(slot(t, 2).soreness_adjustment?.reason).toBe('unavailable_reduction');
-    expect(slot(t, 3).day_type).not.toBe('off');
-    expect(slot(t, 3).soreness_adjustment).toBeFalsy();
+    expect(slot(t, 4).day_type).not.toBe('off');
+    expect(slot(t, 4).soreness_adjustment).toBeFalsy();
   });
 
   it('the trim survives the arm check', async () => {
@@ -43,9 +43,12 @@ describe('"I can\'t throw today"', () => {
 
   it('a skipped slot is never a miss: three skips in a row cause no Deload or Recovery', async () => {
     const { tables: t, db } = await setup();
-    for (let i = 0; i < 3; i++) await skip(db, t);
+    await skip(db, t); // slot 1
+    await skip(db, t); // slot 2
+    await playDay(t, db); // slot 3 is a rest day
+    await skip(db, t); // slot 4
     expect(['deload', 'recovery']).not.toContain(current(t).day_type);
-    expect(t.profiles[0].current_slot_number).toBe(4);
+    expect(t.profiles[0].current_slot_number).toBe(5);
   });
 
   it('a trimmed day does not pull the next target down', async () => {
@@ -59,23 +62,23 @@ describe('"I can\'t throw today"', () => {
   });
 
   it('when the next slot is a rest day, the following throwing day is trimmed', async () => {
-    const { tables: t, db } = await setup(); // 4-day: Mod, LC, Mod, LT, off, off, off
-    for (let i = 0; i < 3; i++) await playDay(t, db);
-    expect(current(t).slot_number).toBe(4);
+    const { tables: t, db } = await setup(); // 4-day: A, LC, off, LC, B, off, off
+    for (let i = 0; i < 4; i++) await playDay(t, db);
+    expect(current(t).slot_number).toBe(5);
     await skip(db, t);
-    for (let i = 0; i < 3; i++) await playDay(t, db); // slots 5,6,7 are rest days
+    for (let i = 0; i < 2; i++) await playDay(t, db); // slots 6 and 7 are rest days
     const wk2 = current(t);
     expect(wk2.slot_number).toBe(8);
     expect(wk2.soreness_adjustment?.reason).toBe('unavailable_reduction');
   });
 
   it('a skipped Long Toss comes back at the same target, not a harder one', async () => {
-    const { tables: t, db } = await setup();
-    for (let i = 0; i < 3; i++) await playDay(t, db);
+    const { tables: t, db } = await setup({ hybrid_graduated: true });
+    for (let i = 0; i < 4; i++) await playDay(t, db);
     const lt = { ...current(t) };
     expect(lt.day_type).toBe('long_toss');
     await skip(db, t);
-    for (let i = 0; i < 3; i++) await playDay(t, db);
+    for (let i = 0; i < 2; i++) await playDay(t, db);
     // walk to the next Long Toss
     while (current(t).day_type !== 'long_toss') await playDay(t, db);
     const again = current(t);
@@ -94,7 +97,7 @@ describe('"I can\'t throw today"', () => {
 
   it('refuses an Off slot', async () => {
     const { tables: t, db } = await setup();
-    for (let i = 0; i < 4; i++) await playDay(t, db);
+    for (let i = 0; i < 2; i++) await playDay(t, db);
     expect(current(t).day_type).toBe('off');
     await expect(skip(db, t)).rejects.toThrow(/rest/i);
   });

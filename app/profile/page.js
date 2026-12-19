@@ -7,9 +7,7 @@ import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { createClient } from '@/lib/supabaseClient';
 import { phaseLabel, postJson, parseLocalDate } from '@/lib/dayTypes';
-import { weekdaysText, checkWeekdays } from '@/lib/weekdays';
-import { ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_CHOICES } from '@/lib/intake';
-import WeekdayPicker from '@/components/WeekdayPicker';
+import { ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_CHOICES, DAYS_OPTIONS } from '@/lib/intake';
 import { checkNumbers, checkProfileEdit } from '@/lib/profileEdit';
 import { colors, fonts, label } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
@@ -50,7 +48,7 @@ export default function ProfilePage() {
     let active = true;
     createClient()
       .from('profiles')
-      .select('first_name, last_name, birthday, goal, game_date, arm, position, level, season_status, shutdown, top_velocity_mph, long_toss_max_ft, days_per_week, available_days, days_change_slot, mound_distance_ft, equipment, notes, agreed_at, current_slot_number')
+      .select('first_name, last_name, birthday, goal, game_date, arm, position, level, season_status, shutdown, top_velocity_mph, long_toss_max_ft, days_per_week, prev_days_per_week, days_change_slot, mound_distance_ft, equipment, notes, agreed_at, current_slot_number')
       .eq('id', user.id)
       .maybeSingle()
       .then(({ data }) => {
@@ -70,9 +68,8 @@ export default function ProfilePage() {
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const bday = parseLocalDate(d.birthday);
-  const saved = d.available_days ?? [];
-  const picked = days ?? saved;
-  const daysError = days ? checkWeekdays(days) : null;
+  const savedDays = d.days_per_week ?? '';
+  const picked = days ?? savedDays;
   const pending = d.days_change_slot != null && d.days_change_slot > (d.current_slot_number ?? 1);
 
   async function save() {
@@ -85,15 +82,14 @@ export default function ProfilePage() {
       n = checkNumbers(nums, d);
       if (n.error) return setMsg(n.error);
     }
-    if (daysError) return setMsg(daysError);
     setBusy(true);
     try {
       const sb = createClient();
       const { error } = await sb.from('profiles').update({ ...r.update, ...(n?.update ?? {}) }).eq('id', user.id);
       if (error) throw new Error(`We couldn't save that: ${error.message}`);
       let note = 'Saved.';
-      if (days) {
-        const res = await postJson('/api/plan/days', { weekdays: days });
+      if (days && days !== savedDays) {
+        const res = await postJson('/api/plan/days', { daysPerWeek: days });
         note = res.unchanged ? 'Saved.' : 'Saved. Your days change starts next full week.';
         setDays(null);
       }
@@ -148,8 +144,19 @@ export default function ProfilePage() {
       </Section>
 
       <Section title="PROGRAM">
-        <Field name={`DAYS / WEEK · NOW ${saved.length ? weekdaysText(saved) : d.days_per_week ?? '—'}`}><WeekdayPicker value={picked} onChange={setDays} /></Field>
-        {daysError && <div role="alert" style={{ color: colors.error, fontSize: 14 }}>{daysError}</div>}
+        <Field name={`DAYS / WEEK · NOW ${savedDays ? savedDays.replace(' days', '') : '—'}`}>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {DAYS_OPTIONS.map((v) => {
+              const on = picked === v;
+              return (
+                <button key={v} type="button" aria-pressed={on} onClick={() => setDays(on && v !== savedDays ? null : v)}
+                  style={{ flex: 1, minHeight: 48, borderRadius: 4, border: `1px solid ${on ? colors.blue : colors.edge}`, backgroundColor: on ? colors.blue : 'transparent', color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: 22, cursor: 'pointer' }}>
+                  {v.replace(' days', '')}
+                </button>
+              );
+            })}
+          </div>
+        </Field>
         <Field name="GOAL"><select style={inputBox} value={form.goal} onChange={(e) => set('goal', e.target.value)}>{GOAL_CHOICES.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}</select></Field>
         <div style={{ ...label, fontSize: 10, color: colors.muted }}>{pending ? 'A CHANGE IS WAITING FOR NEXT FULL WEEK.' : 'A CHANGE STARTS NEXT FULL WEEK.'}</div>
       </Section>

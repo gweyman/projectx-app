@@ -4,12 +4,11 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabaseClient';
 import { colors, fonts } from '@/lib/theme';
-import WeekdayPicker from '@/components/WeekdayPicker';
-import { weekdaysText, localDateOffset, startDayLabel } from '@/lib/weekdays';
+import { localDateOffset, startDayLabel } from '@/lib/weekdays';
 import {
   SEASON_STATUS, SEASON_OPTIONS, SHUTDOWN_OPTIONS, SEASON_END_OPTIONS, GAMES_PER_WEEK_OPTIONS,
   ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_CHOICES, RECENCY_OPTIONS,
-  EQUIPMENT_OPTIONS, VELO_PROG_OPTIONS, WEIGHT_AGE_OPTIONS, UNKNOWN, MOUND_OPTIONS, NO_SEASON_LABEL,
+  EQUIPMENT_OPTIONS, VELO_PROG_OPTIONS, WEIGHT_AGE_OPTIONS, UNKNOWN, MOUND_OPTIONS, NO_SEASON_LABEL, DAYS_OPTIONS,
   MONTHS, birthdayString, isMinorBirthday,
   velocityChoices, pulldownChoices, longTossChoices, missingFields,
   STEPS, STEP_COUNT, AGREE_STEP, EMPTY_FORM, stepMissing, stepUpdate, resumeStep, profileToForm,
@@ -23,7 +22,7 @@ const TITLES = {
   1: ['Who you are', 'So we know who we are building this for.'],
   2: ['Where you are now', 'This decides where your first week starts.'],
   3: ['Your numbers', "Know them? Enter them. Don't? We never guess. We find them as you train."],
-  4: ['Your program', 'Which days can you throw, and what are you after?'],
+  4: ['Your program', 'How often you can throw, and what you are after.'],
   5: ['A little more', 'All optional. Skip anything you like.'],
 };
 
@@ -567,22 +566,21 @@ export default function OnboardingPage() {
 
       {step === 4 && (
         <>
-          <Label>WHICH DAYS CAN YOU THROW?</Label>
-          <WeekdayPicker value={form.weekdays} onChange={(v) => set('weekdays', v)} />
-          <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 10 }}>Pick the days you can stick to every week. We spread your harder and easier days across them so your arm gets rest in between.</div>
-          {form.weekdays.length > 0 && (
-            <>
-              <Label>YOUR WEEK</Label>
-              <div style={{ ...mono, fontSize: 14 }}>{form.weekdays.length} {form.weekdays.length === 1 ? 'DAY' : 'DAYS'} · {weekdaysText(form.weekdays).toUpperCase()}</div>
-            </>
+          <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '28px', letterSpacing: '0.04em', textTransform: 'uppercase', lineHeight: 1.1 }}>Your program starts when you do</div>
+          <div style={{ fontSize: 15, lineHeight: 1.45, marginTop: 8 }}>TRO builds your program in days, not calendar dates. Your first day is Day 1. Every day after follows in order, with rest built in.</div>
+          <Label>HOW MANY DAYS A WEEK CAN YOU THROW?</Label>
+          <Grid items={DAYS_OPTIONS} per={3} render={(v) => <Chip key={v} label={v.replace(' days', '')} size={18} on={form.daysPerWeek === v} onClick={() => set('daysPerWeek', form.daysPerWeek === v ? '' : v)} />} />
+          <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 10 }}>Pick what you can stick to. Three or more works best.</div>
+          {form.daysPerWeek && (
+            <div style={{ ...mono, fontSize: 14, marginTop: 10 }}>{form.daysPerWeek.toUpperCase()} A WEEK, PLUS REST DAYS IN BETWEEN</div>
           )}
-          <Label>WHEN DO YOU WANT TO START?</Label>
+          <Label>WHEN IS YOUR FIRST DAY?</Label>
           <Grid items={[0, 1, 2, 3, 4, 5, 6]} per={2} render={(n) => {
             const date = localDateOffset(n);
             const on = (form.startDate || localDateOffset(0)) === date;
             return <Chip key={date} label={startDayLabel(date, n)} size={16} on={on} onClick={() => set('startDate', date)} />;
           }} />
-          <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 10 }}>This is your first throwing day. Everyone starts the program the same way, so your week follows from this day.</div>
+          <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 10 }}>This is your Day 1. If you can't throw on a day, tap "I can't throw today" and we'll adjust.</div>
           <Label>HOW FAR IS YOUR MOUND?</Label>
           <Row gap={6}>
             {MOUND_OPTIONS.map((o) => <Chip key={o.value} label={o.label} size={14} on={form.moundFt === o.value} onClick={() => set('moundFt', o.value)} />)}

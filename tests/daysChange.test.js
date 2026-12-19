@@ -21,12 +21,12 @@ describe('changing throwing days per week', () => {
   });
 
   it('weeks after the start follow the new sequence as the window rolls', async () => {
-    const { tables: t, db } = await setup(); // 4 days: Mod, LC, Mod, LT, off, off, off
-    await change(db, '5 days'); // Mod, LC, Mod, Rec, LT
+    const { tables: t, db } = await setup(); // 4 days: A, LC, off, LC, B, off, off
+    await change(db, '5 days'); // A, LC, Moderate Prep, LC, B
     for (let i = 0; i < 9; i++) await playDay(t, db);
     const w2 = week(t, 8);
     expect(w2.filter(THROW).length).toBe(5);
-    expect(w2[3]).toBe('recovery');
+    expect(w2).toEqual(['moderate', 'light_catch', 'moderate_prep', 'light_catch', 'moderate', 'off', 'off']);
   });
 
   it('a week that is already labeled gets rewritten, and the old week is untouched', async () => {
@@ -36,7 +36,7 @@ describe('changing throwing days per week', () => {
     await change(db, '2 days');
     const w2 = week(t, 8).filter(Boolean);
     expect(w2.filter(THROW).length).toBeLessThanOrEqual(2);
-    expect(slot(t, 4).day_type).toBe('long_toss');
+    expect(slot(t, 4).day_type).toBe('light_catch');
   });
 
   it('never touches the confirmed days (today and the next two)', async () => {

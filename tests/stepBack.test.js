@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { setup, current, slot, playDay } from './helpers';
 
-// 4-day athlete: Mod, LC, Mod, LT, off, off, off. Three clean weeks, then pain on slot 22.
+// 4-day athlete after the Hybrid days graduate: Mod, LC, off, LC, LT, off, off. Three clean weeks, then pain on slot 22.
 async function pastDeload() {
-  const { tables: t, db } = await setup();
+  const { tables: t, db } = await setup({ hybrid_graduated: true });
   while (current(t).slot_number < 22) await playDay(t, db);
   const before = t.sessions.map((s) => ({ ...s }));
   await playDay(t, db, { pain: true }); // slot 22 -> Deload week = slots 23-29
@@ -14,12 +14,12 @@ async function pastDeload() {
 describe('after a Deload week the athlete re-enters 2 weeks back', () => {
   it('the first Long Toss restarts at the target prescribed 2 weeks before the Deload began', async () => {
     const { t, db, before } = await pastDeload();
-    // Deload began at slot 23, so the program "stood" at slot 8: the next Long Toss then was slot 11.
-    const expected = Number(before.find((s) => s.slot_number === 11).target_distance);
-    const lastPlayed = Number(before.find((s) => s.slot_number === 18).target_distance);
+    // Deload began at slot 23, so the program "stood" at slot 9: the next Long Toss then was slot 12.
+    const expected = Number(before.find((s) => s.slot_number === 12).target_distance);
+    const lastPlayed = Number(before.find((s) => s.slot_number === 19).target_distance);
     while (current(t).day_type !== 'long_toss') await playDay(t, db);
     const first = current(t);
-    expect(first.slot_number).toBe(32);
+    expect(first.slot_number).toBe(33);
     expect(Number(first.target_distance)).toBe(expected);
     expect(Number(first.target_distance)).toBeLessThan(lastPlayed);
   });
@@ -27,9 +27,9 @@ describe('after a Deload week the athlete re-enters 2 weeks back', () => {
   it('then it climbs normally from there', async () => {
     const { t, db, before } = await pastDeload();
     while (current(t).day_type !== 'long_toss') await playDay(t, db);
-    await playDay(t, db); // slot 32 done
+    await playDay(t, db); // slot 33 done
     while (current(t).day_type !== 'long_toss') await playDay(t, db);
-    expect(Number(current(t).target_distance)).toBe(Number(before.find((s) => s.slot_number === 18).target_distance));
+    expect(Number(current(t).target_distance)).toBe(Number(before.find((s) => s.slot_number === 19).target_distance));
   });
 
   it('no first post-Deload target is above what the athlete was doing before the Deload', async () => {
@@ -54,9 +54,9 @@ describe('after a Deload week the athlete re-enters 2 weeks back', () => {
   });
 
   it('a normal athlete with no Deload is not stepped back', async () => {
-    const { tables: t, db } = await setup();
-    while (current(t).slot_number < 25) await playDay(t, db);
+    const { tables: t, db } = await setup({ hybrid_graduated: true });
+    while (current(t).slot_number < 26) await playDay(t, db);
     expect(current(t).day_type).toBe('long_toss');
-    expect(Number(current(t).target_distance)).toBeGreaterThan(Number(slot(t, 11).target_distance));
+    expect(Number(current(t).target_distance)).toBeGreaterThan(Number(slot(t, 12).target_distance));
   });
 });
