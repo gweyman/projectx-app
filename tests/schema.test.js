@@ -7,7 +7,7 @@ const PROFILE_COLUMNS = new Set('id,first_name,last_name,age,height,weight,grad_
 
 const full = {
   firstName: 'Jake', lastName: 'Smith', birthMonth: '3', birthDay: '14', birthYear: '2001',
-  arm: 'Right', position: 'Pitcher', level: 'High school varsity',
+  arm: 'Right', position: 'Pitcher', level: 'High school',
   seasonStatus: 'shut_down', shutdown: '2 weeks', seasonEnd: '', gamesPerWeek: '', gameDate: '2027-03-14', noSeason: false,
   velocity: '87 mph', pulldown: '90 mph', longTossMax: '220', longTossRecency: 'Last 4 weeks',
   daysPerWeek: '4 days', goal: 'Velocity development — add mph', equipment: ['Radar gun'],

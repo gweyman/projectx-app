@@ -7,7 +7,7 @@ import { setup, slot, playDay } from './helpers';
 
 const base = {
   firstName: 'Jake', lastName: 'Smith', birthMonth: '3', birthDay: '14', birthYear: '2001',
-  arm: 'Right', position: 'Pitcher', level: 'High school varsity',
+  arm: 'Right', position: 'Pitcher', level: 'High school',
   seasonStatus: 'shut_down', shutdown: '2 weeks', seasonEnd: '', gameDate: '2027-03-14', noSeason: false,
   velocity: '87 mph', pulldown: '', longTossMax: '220', longTossRecency: 'Last 4 weeks',
   weekdays: ['Mon', 'Tue', 'Thu', 'Fri'], goal: 'Velocity development — add mph', equipment: [],
@@ -133,8 +133,8 @@ describe('plans built from the new answers', () => {
 describe('shut down a while: everyone starts light, however good they are', () => {
   it('3+ weeks off opens Moderate at 60 ft for a 95 mph athlete and a no-numbers athlete alike', async () => {
     for (const shutdown of ['3–4 weeks', '5–8 weeks', '2–3 months', '4+ months']) {
-      const star = await setup({ shutdown, velocity: '95 mph', level: 'D1 / D2 college' });
-      const unknown = await setup({ shutdown, velocity: null, pulldown: null, level: 'D1 / D2 college' });
+      const star = await setup({ shutdown, velocity: '95 mph', level: 'College' });
+      const unknown = await setup({ shutdown, velocity: null, pulldown: null, level: 'College' });
       expect(slot(star.tables, 1).target_distance, shutdown).toBe(60);
       expect(slot(unknown.tables, 1).target_distance, shutdown).toBe(60);
     }
@@ -149,7 +149,7 @@ import { birthdayString, ageOn, isMinorBirthday, needsDoctor, agreeMissing, agre
 
 describe('stepped intake', () => {
   const ok = {
-    ...EMPTY_FORM, firstName: 'Jake', lastName: 'Smith', birthMonth: '3', birthDay: '14', birthYear: '2001', arm: 'Right', position: 'Pitcher', level: 'High school varsity',
+    ...EMPTY_FORM, firstName: 'Jake', lastName: 'Smith', birthMonth: '3', birthDay: '14', birthYear: '2001', arm: 'Right', position: 'Pitcher', level: 'High school',
     seasonStatus: 'shut_down', shutdown: '2 weeks', noSeason: true, velocity: '87 mph', longTossMax: '220', longTossRecency: 'Last 4 weeks', weekdays: ['Mon', 'Tue', 'Thu', 'Fri'], goal: 'Build up arm — ramp-up from time off',
   };
 
@@ -216,7 +216,7 @@ describe('stepped intake', () => {
 import { checkProfileEdit, checkNumbers, EDITABLE_COLUMNS } from '@/lib/profileEdit';
 
 describe('profile edits', () => {
-  const ok = { firstName: ' Jake ', lastName: 'Smith', arm: 'Right', position: 'Pitcher', level: 'High school varsity', goal: 'Velocity development — add mph', equipment: ['Radar gun', 'bogus'], gameDate: '', notes: '  ' };
+  const ok = { firstName: ' Jake ', lastName: 'Smith', arm: 'Right', position: 'Pitcher', level: 'High school', goal: 'Velocity development — add mph', equipment: ['Radar gun', 'bogus'], gameDate: '', notes: '  ' };
   it('saves trimmed values and drops unknown equipment', () => {
     const r = checkProfileEdit(ok);
     expect(r.update.first_name).toBe('Jake');
