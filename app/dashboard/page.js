@@ -24,7 +24,7 @@ function slotDate(slot, index) {
 export default function DashboardPage() {
   // All hooks first, every render, before any early return.
   const { user, loading: authLoading } = useRequireAuth();
-  const { loading, error, profile, slots, today, reload, daysThrown } = useAthleteData(user?.id);
+  const { loading, error, profile, slots, today, reload, daysThrown, deloadStart } = useAthleteData(user?.id);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [askSkip, setAskSkip] = useState(false);
@@ -159,7 +159,7 @@ export default function DashboardPage() {
     hero = (
       <div style={heroBox}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {kicker(isDeload ? `DELOAD WEEK · DAY ${((today.slot_number - 1) % 7) + 1} OF 7` : phaseText)}
+          {kicker(isDeload ? `DELOAD WEEK · DAY ${Math.min(7, today.slot_number - (deloadStart ?? today.slot_number) + 1)} OF 7` : phaseText)}
           {bigName(todayName)}
           <div style={{ width: '89px', height: '5px', backgroundColor: isDeload ? colors.deload : colors.amber }} />
           {isDeload && <div style={label}>LIGHTER WEEK TO LET THE ARM SETTLE</div>}
