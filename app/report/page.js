@@ -4,106 +4,110 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
-import { daysForSlot, dayLabel, isRestSlot, targetList, postJson, isPastDay } from '@/lib/dayTypes';
-import { colors, fonts, label, box, display, btnDark, btnBlue, input } from '@/lib/theme';
+import { daysForSlot, dayLabel, isRestSlot, postJson, isPastDay, parseLocalDate, WEEKDAY_SHORT } from '@/lib/dayTypes';
+import { colors, fonts } from '@/lib/theme';
+import Flow, { mono, bigTitle, redBtn, whiteBtn, Scale } from '@/components/Flow';
 
-function Scale({ value, onPick, name }) {
+// Boards: Log 1 (what you threw), Log 2 (how it felt), Log 3 (any pain), and the
+// three results: on target, pain flagged (Deload), pain flagged twice (see a doctor).
+const SORENESS_NOTE = {
+  1: 'No soreness. Arm feels fresh.', 2: 'No soreness. Arm feels fresh.',
+  3: 'Mild awareness. Slight fatigue, loosens up right away.',
+  4: 'Noticeable soreness. Aware at rest but the arm responds once warmed up.',
+  5: 'Moderate soreness. Affected warmup, felt heavy or stiff early.', 6: 'Moderate soreness. Affected warmup, felt heavy or stiff early.',
+  7: 'Significant soreness. Affected mechanics and effort level.', 8: 'Significant soreness. Affected mechanics and effort level.',
+  9: 'Severe. You may have altered your motion to compensate.', 10: 'Cannot throw. Full rest required.',
+};
+
+function Stepper({ value, onChange, step = 1, min = 0 }) {
+  const b = { width: 54, height: 54, boxSizing: 'border-box', border: `1px solid ${colors.edge}`, borderRadius: 3, backgroundColor: 'transparent', color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: 30, cursor: 'pointer' };
   return (
-    <div role="group" aria-label={name} style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '6px' }}>
-      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-        <button
-          key={n}
-          type="button"
-          aria-pressed={value === n}
-          onClick={() => onPick(n)}
-          style={{ minHeight: '48px', borderRadius: '4px', border: `1px solid ${colors.edge}`, cursor: 'pointer', fontFamily: fonts.mono, fontWeight: 600, fontSize: '18px', backgroundColor: value === n ? colors.white : colors.black, color: value === n ? colors.black : colors.white }}
-        >
-          {n}
-        </button>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+      <button type="button" aria-label="Less" style={b} onClick={() => onChange(Math.max(min, value - step))}>–</button>
+      <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 56, lineHeight: 1 }}>{value}</div>
+      <button type="button" aria-label="More" style={b} onClick={() => onChange(value + step)}>+</button>
+    </div>
+  );
+}
+
+function YesNo({ value, onChange }) {
+  return (
+    <div style={{ display: 'flex', gap: 8 }}>
+      {[['yes', 'YES'], ['no', 'NO']].map(([v, l]) => (
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} style={{ flex: 1, height: 48, borderRadius: 3, border: `1px solid ${value === v ? colors.blue : colors.edge}`, backgroundColor: value === v ? colors.blue : 'transparent', color: colors.white, fontFamily: fonts.mono, fontWeight: 600, fontSize: 13, letterSpacing: '0.08em', cursor: 'pointer' }}>{l}</button>
       ))}
     </div>
   );
 }
 
-function Option({ text, value, selected, onSelect }) {
+function Stat({ name, value, unit, target, ok }) {
   return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={() => onSelect(value)}
-      style={{ display: 'flex', alignItems: 'center', gap: '12px', width: '100%', minHeight: '48px', padding: '10px 14px', borderRadius: '4px', cursor: 'pointer', textAlign: 'left', fontFamily: fonts.body, fontSize: '16px', border: `1px solid ${selected ? colors.white : colors.edge}`, backgroundColor: selected ? colors.white : colors.black, color: selected ? colors.black : colors.white }}
-    >
-      {text}
-    </button>
-  );
-}
-
-function Section({ title, children }) {
-  return (
-    <div style={{ ...box, padding: '18px 16px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      <div style={label}>{title}</div>
-      {children}
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 0', borderTop: `1px solid ${colors.line}` }}>
+      <div>
+        <div style={mono}>{name}</div>
+        {target && <div style={{ ...mono, fontSize: 10, color: colors.muted, marginTop: 2 }}>TARGET {target}</div>}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+        <span style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 34 }}>{value}</span>
+        <span style={mono}>{unit}</span>
+        {ok != null && <span style={{ color: ok ? colors.green : colors.muted, fontSize: 18, marginLeft: 6 }}>{ok ? '✓' : '·'}</span>}
+      </div>
     </div>
   );
 }
 
-const q = { fontSize: '16px', lineHeight: 1.4 };
-const hint = { fontSize: '13px', color: colors.onBlueMuted };
-const SORENESS_NOTE = {
-  1: 'No soreness. Arm feels fresh.',
-  2: 'No soreness. Arm feels fresh.',
-  3: 'Mild awareness. Slight fatigue, loosens up right away.',
-  4: 'Noticeable soreness. Aware at rest but the arm responds once warmed up.',
-  5: 'Moderate soreness. Affected warmup, felt heavy or stiff early.',
-  6: 'Moderate soreness. Affected warmup, felt heavy or stiff early.',
-  7: 'Significant soreness. Affected mechanics and effort level.',
-  8: 'Significant soreness. Affected mechanics and effort level.',
-  9: 'Severe. You may have altered your motion to compensate.',
-  10: 'Cannot throw. Full rest required.',
-};
-
 export default function ReportPage() {
   const { user, loading: authLoading } = useRequireAuth();
   const { loading, profile, today } = useAthleteData(user?.id);
-  const [form, setForm] = useState({ velocity: '', distance: '', throwCount: '', soreness: null, rpe: null, fatigue: null, hitTarget: '', feelRating: '', painFlag: '', notes: '' });
-  const [submitted, setSubmitted] = useState(false);
+  const [step, setStep] = useState(1);
+  const [f, setF] = useState({ count: null, hitDist: '', dist: null, hitVelo: '', velo: null, rpe: null, soreness: null, fatigue: null, pain: '', notes: '' });
   const [result, setResult] = useState(null);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState(null);
 
   if (authLoading || loading) return null;
 
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-  // Pain answer is required: a skipped pain question must never read as "no pain".
-  const canSubmit = !saving && form.soreness && form.rpe && form.fatigue && form.painFlag;
-  const flagged = form.soreness >= 7 || form.painFlag === 'yes';
-  const targets = targetList(today);
-  // ?late=1 comes from the "did you throw?" pop-up: a day that has passed can be
-  // logged without the arm check. The server re-checks the date.
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const late = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('late') === '1';
   const lateOk = late && !!today && isPastDay(today.scheduled_date);
   const reportable = profile?.program_ready && today && !isRestSlot(today) && (today.pre_soreness != null || lateOk);
 
+  if (!reportable) {
+    return (
+      <Flow>
+        <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
+          {!profile?.program_ready ? "Your program isn't set up yet." : "There's no session to report right now. Start today's session and do your arm check first."}
+        </p>
+        <Link href={profile?.program_ready ? '/session' : '/onboarding'} style={redBtn(false)}>{profile?.program_ready ? 'Go to session' : 'Finish setup'}</Link>
+      </Flow>
+    );
+  }
+
+  const tCount = today.target_throw_count_min ?? today.target_throw_count;
+  const tDist = today.target_distance != null ? Number(today.target_distance) : null;
+  const tVelo = today.target_velocity != null ? Number(today.target_velocity) : null;
+  const count = f.count ?? tCount ?? 0;
+  const dist = f.hitDist === 'yes' ? tDist : f.dist ?? tDist;
+  const velo = f.hitVelo === 'yes' ? tVelo : f.velo ?? tVelo;
+  const name = dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number), today.hybrid_role);
+
   async function submit() {
-    if (!canSubmit) return;
     setSaving(true);
     setSubmitError(null);
     try {
-      const extra = [form.feelRating && `Felt: ${form.feelRating}`, form.hitTarget && `Self-rated target: ${form.hitTarget}`].filter(Boolean).join(' · ');
       const res = await postJson('/api/session/report', {
         sessionId: today.id,
         lateLog: lateOk,
-        actualVelocity: form.velocity,
-        actualDistance: form.distance,
-        throwCount: form.throwCount,
-        soreness: form.soreness,
-        rpe: form.rpe,
-        fatigue: form.fatigue,
-        painFlag: form.painFlag === 'yes',
-        notes: [extra, form.notes].filter(Boolean).join('\n'),
+        actualVelocity: tVelo != null ? velo : '',
+        actualDistance: tDist != null ? dist : '',
+        throwCount: count,
+        soreness: f.soreness,
+        rpe: f.rpe,
+        fatigue: f.fatigue,
+        painFlag: f.pain === 'yes',
+        notes: f.notes,
       });
       setResult(res);
-      setSubmitted(true);
     } catch (e) {
       setSubmitError(e.message);
     } finally {
@@ -111,139 +115,162 @@ export default function ReportPage() {
     }
   }
 
-  const page = (children) => (
-    <div style={{ minHeight: '100vh', backgroundColor: colors.black, color: colors.white, padding: '22px 20px 48px', boxSizing: 'border-box' }}>
-      <div style={{ maxWidth: '430px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>{children}</div>
-    </div>
-  );
-
-  if (!reportable) {
-    return page(
-      <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '18px' }}>
-        <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.5 }}>
-          {!profile?.program_ready
-            ? "Your program isn't set up yet."
-            : "There's no session to report right now. Start today's session and do your arm check first."}
-        </p>
-        <Link href={profile?.program_ready ? '/session' : '/onboarding'} style={btnDark(false)}>
-          {profile?.program_ready ? 'Go to session' : 'Finish setup'}
-        </Link>
-        {profile?.program_ready && (
-          <Link href="/dashboard" style={{ color: colors.white, textAlign: 'center', fontSize: '15px' }}>Back to home</Link>
-        )}
+  // ---- Results ----
+  if (result) {
+    const types = (result.flags ?? []).map((x) => x.type);
+    const effort = (
+      <div>
+        <Stat name="EFFORT (RPE)" value={f.rpe} unit="/ 10" />
+        <Stat name="ARM NOW" value={f.soreness} unit="/ 10" />
+        <Stat name="FATIGUE" value={f.fatigue} unit="/ 10" />
       </div>
     );
-  }
-
-  if (submitted) {
-    return page(
-      <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '22px', marginTop: '24px' }}>
-        <h1 style={display('72px')}>Session logged</h1>
-        <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.6, color: flagged ? colors.amber : colors.white }}>
-          {result?.messages?.length
-            ? result.messages.join(' ')
-            : flagged
-            ? 'Your soreness or pain levels are elevated. Your next session has been adjusted. Rest up.'
-            : 'Good work. Your data has been recorded and your next session has been updated.'}
-        </p>
-        <Link href="/dashboard" style={btnDark(false)}>Back to home</Link>
-        <Link href="/history" style={{ color: colors.white, textAlign: 'center', fontSize: '15px' }}>See your history</Link>
-      </div>
-    );
-  }
-
-  return page(
-    <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Link href="/session" style={{ display: 'inline-flex', alignItems: 'center', minHeight: '44px', fontFamily: fonts.display, fontWeight: 800, fontSize: '18px', letterSpacing: '0.1em', textTransform: 'uppercase', textDecoration: 'none', color: colors.white }}>
-          &larr; Session
-        </Link>
-        <div style={{ fontSize: '14px', fontWeight: 500, color: colors.muted }}>{dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number), today.hybrid_role)}</div>
-      </div>
-      <h1 style={display('64px')}>Session report</h1>
-      {lateOk && today.pre_soreness == null && (
-        <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5, color: colors.onBlueMuted }}>
-          Log what you threw. Your arm check was skipped, so tell us how your arm feels now.
-        </p>
-      )}
-
-      <Section title="1 · What you threw">
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '14px' }}>
-            Peak velocity (mph)
-            <input type="number" inputMode="decimal" placeholder="e.g. 86" value={form.velocity} onChange={(e) => set('velocity', e.target.value)} style={input} />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '14px' }}>
-            Max distance (ft)
-            <input type="number" inputMode="decimal" placeholder="e.g. 120" value={form.distance} onChange={(e) => set('distance', e.target.value)} style={input} />
-          </label>
-        </div>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '14px', maxWidth: '50%' }}>
-          Total throws
-          <input type="number" inputMode="numeric" placeholder="e.g. 35" value={form.throwCount} onChange={(e) => set('throwCount', e.target.value)} style={input} />
-        </label>
-      </Section>
-
-      <Section title="2 · How the arm felt">
-        {[
-          { key: 'soreness', text: 'Arm soreness right now', low: 'No soreness', high: 'Cannot throw' },
-          { key: 'rpe', text: 'RPE, your effort level', low: 'Easy', high: 'Max effort' },
-          { key: 'fatigue', text: 'Overall fatigue', low: 'Fresh', high: 'Completely drained' },
-        ].map(({ key, text, low, high }) => (
-          <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={q}>{text} <span style={{ color: colors.amber }}>*</span></div>
-            <Scale value={form[key]} onPick={(n) => set(key, n)} name={text} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', ...hint }}>
-              <span>{low}</span>
-              <span>{high}</span>
+    if (types.includes('pain_see_doctor')) {
+      return (
+        <Flow close={null}>
+          <div style={mono}>PAIN FLAGGED TWICE</div>
+          <h1 style={bigTitle(56)}>Stop<br /><span style={{ color: colors.tan }}>throwing</span></h1>
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>You&apos;ve reported pain two sessions in a row. Please stop throwing and see a doctor or other qualified medical professional before you throw again. This app can&apos;t diagnose or treat pain.</p>
+          <div style={{ borderTop: `1px solid ${colors.line}`, paddingTop: 14 }}><div style={mono}>YOUR PLAN</div><div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 28, marginTop: 4 }}>OFF UNTIL YOU&apos;RE CLEARED</div></div>
+          <div style={{ marginTop: 'auto' }}><Link href="/dashboard" style={redBtn(false)}>Back to home</Link></div>
+        </Flow>
+      );
+    }
+    if (types.includes('deload')) {
+      return (
+        <Flow close={null}>
+          <div style={mono}>{name} · LOGGED</div>
+          <h1 style={bigTitle(56)}>Session<br /><span style={{ color: colors.tan }}>logged</span></h1>
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>You flagged pain during that session, so your next week is a Deload: short, easy throws with rest days between, no questions asked. This doesn&apos;t count against your progress, and it&apos;s not a miss.</p>
+          <div>
+            <div style={mono}>NEXT 7 DAYS · DELOAD WEEK</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginTop: 8 }}>
+              {['D', 'D', 'D', 'D', 'D', 'D', 'D'].map((x, i) => <div key={i} style={{ height: 44, borderRadius: 3, border: `1px solid ${colors.deload}`, color: colors.deload, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: fonts.display, fontWeight: 800, fontSize: 20 }}>{x}</div>)}
             </div>
-            {key === 'soreness' && form.soreness && (
-              <div style={{ padding: '10px 12px', border: `1px solid ${colors.edge}`, borderRadius: '4px', fontSize: '14px', lineHeight: 1.4 }}>{SORENESS_NOTE[form.soreness]}</div>
-            )}
           </div>
-        ))}
-      </Section>
-
-      <Section title="3 · How did it go?">
-        <div style={hint}>Target: {targets.map(([k, v]) => `${k} ${v}`).join(' · ') || 'see your session'}</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {[['yes', 'Yes, hit the target'], ['close', 'Close, within range but not quite'], ['no', 'No, fell short'], ['over', 'Went over, felt too easy and pushed further']].map(([v, l]) => (
-            <Option key={v} text={l} value={v} selected={form.hitTarget === v} onSelect={(x) => set('hitTarget', x)} />
-          ))}
+          {effort}
+          <div style={{ marginTop: 'auto' }}><Link href="/dashboard" style={redBtn(false)}>Back to home</Link></div>
+        </Flow>
+      );
+    }
+    const nx = result.next;
+    const nd = nx ? parseLocalDate(nx.scheduled_date) : null;
+    const nextName = nx ? dayLabel(nx.day_type, nx.slot_number, daysForSlot(profile, nx.slot_number)) : null;
+    return (
+      <Flow close={null}>
+        <div style={mono}>{name} · DONE</div>
+        <h1 style={bigTitle(56)}>Session<br /><span style={{ color: colors.tan }}>logged</span></h1>
+        <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
+          {result.messages?.length ? result.messages.join(' ') : 'Good work. Your data has been recorded and your next session has been updated.'}
+        </p>
+        <div>
+          <Stat name="THROWS" value={count} unit="" target={tCount != null ? `${tCount}+` : null} ok={tCount != null ? count >= tCount : null} />
+          {tDist != null && <Stat name="DISTANCE" value={dist} unit="FT" target={String(tDist)} ok={dist >= tDist} />}
+          {tVelo != null && <Stat name="VELOCITY" value={velo} unit="MPH" target={String(tVelo)} ok={velo >= tVelo} />}
+          {effort}
         </div>
-        <div style={q}>How did the arm feel overall?</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-          {[['great', "Great, best it's felt"], ['good', 'Good, normal day'], ['ok', 'OK, got through it'], ['off', 'Off, not my day']].map(([v, l]) => (
-            <Option key={v} text={l} value={v} selected={form.feelRating === v} onSelect={(x) => set('feelRating', x)} />
-          ))}
-        </div>
-      </Section>
-
-      <Section title="4 · Any pain?">
-        <div style={q}>Any sharp pain, popping, or discomfort? <span style={{ color: colors.amber }}>*</span></div>
-        <div style={hint}>Soreness is normal. Pain is different. Be honest.</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {[['no', 'No, just normal soreness'], ['yes', 'Yes, something felt off']].map(([v, l]) => (
-            <Option key={v} text={l} value={v} selected={form.painFlag === v} onSelect={(x) => set('painFlag', x)} />
-          ))}
-        </div>
-        {form.painFlag === 'yes' && (
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '15px', color: colors.amber }}>
-            Describe what you felt
-            <textarea placeholder="Where was it? Sharp, dull, burning? When during the session?" value={form.notes} onChange={(e) => set('notes', e.target.value)} style={{ ...input, minHeight: '96px', resize: 'vertical' }} />
-          </label>
+        {nextName && (
+          <div style={{ borderTop: `1px solid ${colors.line}`, paddingTop: 14 }}>
+            <div style={mono}>NEXT UP</div>
+            <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 28, marginTop: 4, textTransform: 'uppercase' }}>{nd ? `${WEEKDAY_SHORT[nd.getDay()]} ${nd.getDate()} · ` : ''}{nextName}</div>
+          </div>
         )}
-      </Section>
+        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Link href="/dashboard" style={redBtn(false)}>Back to home</Link>
+          <Link href="/history" style={whiteBtn}>See history</Link>
+        </div>
+      </Flow>
+    );
+  }
 
-      <Section title="5 · Anything else?">
-        <textarea aria-label="Anything else" placeholder="Mechanics felt off, weather, cut it short, equipment issues..." value={form.painFlag !== 'yes' ? form.notes : ''} disabled={form.painFlag === 'yes'} onChange={(e) => set('notes', e.target.value)} style={{ ...input, minHeight: '96px', resize: 'vertical' }} />
-      </Section>
+  // ---- Log 1 ----
+  if (step === 1) {
+    return (
+      <Flow>
+        <div style={mono}>LOG 1 OF 3</div>
+        <h1 style={bigTitle(52)}>What did<br />you throw?</h1>
+        <div>
+          <div style={mono}>TOTAL THROWS</div>
+          <div style={{ ...mono, fontSize: 10, color: colors.muted, margin: '4px 0 10px' }}>{tCount != null ? `TARGET ${tCount}+` : ''}</div>
+          <Stepper value={count} onChange={(n) => set('count', n)} />
+        </div>
+        {tDist != null && (
+          <div>
+            <div style={mono}>DID YOU HIT YOUR DISTANCE?</div>
+            <div style={{ ...mono, fontSize: 10, color: colors.muted, margin: '4px 0 10px' }}>TARGET {tDist} FT</div>
+            <YesNo value={f.hitDist} onChange={(v) => set('hitDist', v)} />
+            {f.hitDist === 'no' && <div style={{ marginTop: 12 }}><Stepper value={f.dist ?? tDist} onChange={(n) => set('dist', n)} step={5} /></div>}
+          </div>
+        )}
+        {tVelo != null && (
+          <div>
+            <div style={mono}>DID YOU HIT YOUR VELOCITY?</div>
+            <div style={{ ...mono, fontSize: 10, color: colors.muted, margin: '4px 0 10px' }}>TARGET {tVelo} MPH</div>
+            <YesNo value={f.hitVelo} onChange={(v) => set('hitVelo', v)} />
+            {f.hitVelo === 'no' && <div style={{ marginTop: 12 }}><Stepper value={f.velo ?? tVelo} onChange={(n) => set('velo', n)} /></div>}
+          </div>
+        )}
+        <div style={{ marginTop: 'auto' }}>
+          <button type="button" disabled={(tDist != null && !f.hitDist) || (tVelo != null && !f.hitVelo)} onClick={() => setStep(2)} style={redBtn((tDist != null && !f.hitDist) || (tVelo != null && !f.hitVelo))}>Next</button>
+        </div>
+      </Flow>
+    );
+  }
 
-      {!canSubmit && !saving && <div style={{ ...hint, textAlign: 'center', color: colors.muted }}>Fill in soreness, RPE, fatigue and the pain question to submit.</div>}
-      {submitError && <div style={{ fontSize: '14px', textAlign: 'center', color: colors.error }}>{submitError}</div>}
-      <button type="button" disabled={!canSubmit} onClick={submit} style={btnBlue(!canSubmit)}>
-        {saving ? 'Saving…' : 'Submit report'}
-      </button>
-    </>
+  // ---- Log 2 ----
+  if (step === 2) {
+    const ok = f.rpe && f.soreness && f.fatigue;
+    return (
+      <Flow>
+        <div style={mono}>LOG 2 OF 3</div>
+        <h1 style={bigTitle(52)}>How did<br />it feel?</h1>
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <div style={mono}>EFFORT (RPE)</div>
+            <Link href="/rpe" style={{ ...mono, color: colors.white, textDecoration: 'underline' }}>WHAT IS RPE?</Link>
+          </div>
+          <Scale value={f.rpe} onPick={(n) => set('rpe', n)} lo="EASY" hi="MAX EFFORT" name="Effort, RPE" />
+          <p style={{ margin: '8px 0 0', fontSize: 14, color: colors.muted }}>6 is a moderate day. 8 is a hard long toss.</p>
+        </div>
+        <div>
+          <div style={{ ...mono, marginBottom: 8 }}>ARM SORENESS NOW</div>
+          <Scale value={f.soreness} onPick={(n) => set('soreness', n)} lo="NONE" hi="CAN'T THROW" name="Arm soreness" />
+          {f.soreness && <p style={{ margin: '8px 0 0', fontSize: 14, color: colors.muted }}>{SORENESS_NOTE[f.soreness]}</p>}
+        </div>
+        <div>
+          <div style={{ ...mono, marginBottom: 8 }}>OVERALL FATIGUE</div>
+          <Scale value={f.fatigue} onPick={(n) => set('fatigue', n)} lo="FRESH" hi="DRAINED" name="Overall fatigue" />
+        </div>
+        <div style={{ marginTop: 'auto', display: 'flex', gap: 10 }}>
+          <button type="button" onClick={() => setStep(1)} style={{ ...whiteBtn, width: 110, cursor: 'pointer' }}>Back</button>
+          <button type="button" disabled={!ok} onClick={() => setStep(3)} style={redBtn(!ok)}>Next</button>
+        </div>
+      </Flow>
+    );
+  }
+
+  // ---- Log 3 ----
+  const opt = (v, l) => (
+    <button key={v} type="button" aria-pressed={f.pain === v} onClick={() => set('pain', v)} style={{ width: '100%', minHeight: 56, padding: '0 16px', borderRadius: 3, border: `1px solid ${f.pain === v ? colors.blue : colors.edge}`, backgroundColor: f.pain === v ? colors.blue : 'transparent', color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: 20, letterSpacing: '0.06em', textAlign: 'left', cursor: 'pointer' }}>{l}</button>
+  );
+  return (
+    <Flow>
+      <div style={mono}>LOG 3 OF 3</div>
+      <h1 style={bigTitle(52)}>Any<br />pain?</h1>
+      <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>Any sharp pain, popping or discomfort? Soreness is normal. Pain is different. Be honest.</p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {opt('no', 'NO, JUST NORMAL SORENESS')}
+        {opt('yes', 'YES, SOMETHING FELT OFF')}
+      </div>
+      <label style={{ display: 'block' }}>
+        <div style={{ ...mono, marginBottom: 8 }}>ANYTHING ELSE? (OPTIONAL)</div>
+        <textarea value={f.notes} onChange={(e) => set('notes', e.target.value)} rows={4} placeholder="Mechanics felt off, weather, cut it short..." style={{ width: '100%', boxSizing: 'border-box', padding: 12, backgroundColor: 'transparent', border: `1px solid ${colors.edge}`, borderRadius: 3, color: colors.white, fontFamily: fonts.body, fontSize: 16, resize: 'vertical' }} />
+      </label>
+      {submitError && <div role="alert" style={{ color: colors.error, fontSize: 14 }}>{submitError}</div>}
+      <div style={{ marginTop: 'auto', display: 'flex', gap: 10 }}>
+        <button type="button" onClick={() => setStep(2)} style={{ ...whiteBtn, width: 110, cursor: 'pointer' }}>Back</button>
+        <button type="button" disabled={!f.pain || saving} onClick={submit} style={redBtn(!f.pain || saving)}>{saving ? 'Saving…' : 'Submit session'}</button>
+      </div>
+    </Flow>
   );
 }

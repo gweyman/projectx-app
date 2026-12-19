@@ -6,215 +6,167 @@ import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { createClient } from '@/lib/supabaseClient';
-import { phaseLabel, postJson } from '@/lib/dayTypes';
+import { phaseLabel, postJson, parseLocalDate } from '@/lib/dayTypes';
 import { weekdaysText, checkWeekdays } from '@/lib/weekdays';
-import { moundLabel } from '@/lib/intake';
+import { ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_CHOICES } from '@/lib/intake';
 import WeekdayPicker from '@/components/WeekdayPicker';
-import { checkNumbers } from '@/lib/profileEdit';
-import { colors, fonts, label, box, display, btnDark, btnOutline, input } from '@/lib/theme';
+import { checkNumbers, checkProfileEdit } from '@/lib/profileEdit';
+import { colors, fonts, label } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
 
-function Row({ name, value, first }) {
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const SEASON = { in_season: 'IN', between_seasons: 'BETWEEN', shut_down: 'SHUT DOWN' };
+const inputBox = { width: '100%', height: 48, boxSizing: 'border-box', padding: '0 12px', backgroundColor: 'transparent', border: `1px solid ${colors.edge}`, borderRadius: 3, color: colors.white, fontFamily: fonts.body, fontSize: 16 };
+
+function Section({ title, children }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '12px', padding: '13px 0', borderTop: first ? 'none' : `1px solid ${colors.lineOnBlue}` }}>
-      <span style={{ fontSize: '15px', color: colors.onBlueMuted }}>{name}</span>
-      <span style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '15px', textAlign: 'right' }}>{value ?? '—'}</span>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ ...label, borderBottom: `1px solid ${colors.line}`, paddingBottom: 8 }}>{title}</div>
+      {children}
     </div>
   );
 }
+const Field = ({ name, children }) => (<label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span style={label}>{name}</span>{children}</label>);
+const NavRow = ({ name, value, href, onClick }) => {
+  const style = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, padding: '0 2px', borderBottom: `1px solid ${colors.line}`, color: colors.white, textDecoration: 'none', background: 'none', border: 'none', borderBottomWidth: 1, borderBottomStyle: 'solid', borderBottomColor: colors.line, width: '100%', cursor: 'pointer', fontFamily: fonts.body, fontSize: 16, textAlign: 'left' };
+  const inner = (<><span style={label}>{name}</span><span style={{ fontSize: 15 }}>{value} ›</span></>);
+  return href ? <Link href={href} style={style}>{inner}</Link> : <button type="button" onClick={onClick} style={style}>{inner}</button>;
+};
 
+// Board: Profile. Edit in place, one SAVE at the bottom.
 export default function ProfilePage() {
   const router = useRouter();
   const { user, loading: authLoading } = useRequireAuth();
   const { loading, profile } = useAthleteData(user?.id);
-  const [extra, setExtra] = useState(null);
-  const [signingOut, setSigningOut] = useState(false);
-  const [untouched, setUntouched] = useState(false);
-  const [redoing, setRedoing] = useState(false);
-  const [redoError, setRedoError] = useState(null);
-  const [days, setDays] = useState(null); // picked weekdays; null until the athlete starts editing
-  const [daysMsg, setDaysMsg] = useState(null);
-  const [daysBusy, setDaysBusy] = useState(false);
+  const [d, setD] = useState(null);
+  const [form, setForm] = useState(null);
   const [nums, setNums] = useState({ velocity: '', longToss: '' });
-  const [numsMsg, setNumsMsg] = useState(null);
-  const [numsBusy, setNumsBusy] = useState(false);
+  const [days, setDays] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
 
-  // A few intake answers that the shared hook does not load.
   useEffect(() => {
     if (!user?.id) return;
     let active = true;
     createClient()
       .from('profiles')
-      .select('goal, game_date, arm, position, level, season_status, shutdown, top_velocity_mph, long_toss_max_ft, days_per_week, available_days, prev_days_per_week, days_change_slot, mound_distance_ft')
+      .select('first_name, last_name, birthday, goal, game_date, arm, position, level, season_status, shutdown, top_velocity_mph, long_toss_max_ft, days_per_week, available_days, days_change_slot, mound_distance_ft, equipment, notes, agreed_at, current_slot_number')
       .eq('id', user.id)
       .maybeSingle()
       .then(({ data }) => {
-        if (active) setExtra(data ?? {});
+        if (!active) return;
+        const p = data ?? {};
+        setD(p);
+        setForm({
+          firstName: p.first_name ?? '', lastName: p.last_name ?? '', arm: p.arm ?? '', position: p.position ?? '', level: p.level ?? '', goal: p.goal ?? '',
+          moundFt: p.mound_distance_ft != null ? String(Number(p.mound_distance_ft)) : '60.5', equipment: p.equipment ?? [],
+          gameDate: /^\d{4}-\d{2}-\d{2}$/.test(p.game_date ?? '') ? p.game_date : '', notes: p.notes ?? '',
+        });
       });
-    // Has this athlete logged, skipped or checked in on anything yet?
-    createClient()
-      .from('sessions')
-      .select('id')
-      .eq('profile_id', user.id)
-      .or('status.in.(completed,skipped_unavailable,skipped_soreness),pre_soreness.not.is.null')
-      .limit(1)
-      .then(({ data }) => {
-        if (active) setUntouched((data ?? []).length === 0);
-      });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [user?.id]);
 
-  if (authLoading || loading || extra === null) return null;
+  if (authLoading || loading || !d || !form) return null;
 
-  async function signOut() {
-    setSigningOut(true);
-    await createClient().auth.signOut();
-    router.push('/login');
-    router.refresh();
-  }
-
-  const cur = profile?.current_slot_number ?? 1;
-  const pending = extra.days_change_slot != null && extra.days_change_slot > cur;
-  const savedNames = extra.available_days ?? [];
-  const daysShown = savedNames.length ? weekdaysText(savedNames) : extra.days_per_week ?? profile?.days_per_week;
-  const pickedDays = days ?? savedNames;
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const bday = parseLocalDate(d.birthday);
+  const saved = d.available_days ?? [];
+  const picked = days ?? saved;
   const daysError = days ? checkWeekdays(days) : null;
-  const startsIn = pending ? extra.days_change_slot - cur : null;
+  const pending = d.days_change_slot != null && d.days_change_slot > (d.current_slot_number ?? 1);
 
-  async function changeDays() {
-    setDaysBusy(true);
-    setDaysMsg(null);
-    try {
-      const r = await postJson('/api/plan/days', { weekdays: days });
-      setDaysMsg(r.unchanged ? 'That is already your schedule.' : 'Saved. It starts with your next full week.');
-      setDays(null);
-      router.refresh();
-      const { data } = await createClient().from('profiles').select('days_per_week, available_days, prev_days_per_week, days_change_slot').eq('id', user.id).maybeSingle();
-      setExtra((x) => ({ ...x, ...(data ?? {}) }));
-    } catch (e) {
-      setDaysMsg(e.message);
+  async function save() {
+    setMsg(null);
+    const r = checkProfileEdit(form);
+    if (r.error) return setMsg(r.error);
+    const wantsNums = nums.velocity !== '' || nums.longToss !== '';
+    let n = null;
+    if (wantsNums) {
+      n = checkNumbers(nums, d);
+      if (n.error) return setMsg(n.error);
     }
-    setDaysBusy(false);
-  }
-
-  async function saveNumbers() {
-    setNumsMsg(null);
-    const r = checkNumbers(nums, extra);
-    if (r.error) return setNumsMsg(r.error);
-    setNumsBusy(true);
-    const { error } = await createClient().from('profiles').update(r.update).eq('id', user.id);
-    setNumsBusy(false);
-    if (error) return setNumsMsg(`We couldn't save that: ${error.message}`);
-    setExtra((x) => ({ ...x, ...r.update }));
-    setNums({ velocity: '', longToss: '' });
-    setNumsMsg('Saved. Nice work.');
-  }
-
-  async function redoSetup() {
-    setRedoing(true);
-    setRedoError(null);
+    if (daysError) return setMsg(daysError);
+    setBusy(true);
     try {
-      await postJson('/api/plan/reset', {});
-      router.push('/onboarding');
+      const sb = createClient();
+      const { error } = await sb.from('profiles').update({ ...r.update, ...(n?.update ?? {}) }).eq('id', user.id);
+      if (error) throw new Error(`We couldn't save that: ${error.message}`);
+      let note = 'Saved.';
+      if (days) {
+        const res = await postJson('/api/plan/days', { weekdays: days });
+        note = res.unchanged ? 'Saved.' : 'Saved. Your days change starts next full week.';
+        setDays(null);
+      }
+      setD((x) => ({ ...x, ...r.update, ...(n?.update ?? {}) }));
+      setNums({ velocity: '', longToss: '' });
+      setMsg(note);
       router.refresh();
     } catch (e) {
-      setRedoError(e.message);
-      setRedoing(false);
+      setMsg(e.message);
     }
+    setBusy(false);
   }
 
-  const name = profile?.first_name ?? null;
-  const seasonText = { in_season: 'In season', between_seasons: 'Between seasons', shut_down: 'Shut down' };
+  const initials = `${(d.first_name ?? '')[0] ?? ''}${(d.last_name ?? '')[0] ?? ''}`.toUpperCase();
+  const seg = (opts, val, on) => (
+    <div style={{ display: 'flex', gap: 8 }}>
+      {opts.map((o) => (
+        <button key={o} type="button" aria-pressed={val === o} onClick={() => on(o)} style={{ flex: 1, height: 48, borderRadius: 3, border: `1px solid ${val === o ? colors.blue : colors.edge}`, backgroundColor: val === o ? colors.blue : 'transparent', color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: 20, cursor: 'pointer' }}>{o}</button>
+      ))}
+    </div>
+  );
 
   return (
-    <AppFrame phaseLabel={profile?.program_ready ? phaseLabel(profile.phase, profile.week_in_phase) : null}>
-      <h1 style={{ ...display('64px'), marginTop: '8px' }}>Profile</h1>
-
-      <div style={{ ...box, padding: '12px 20px 20px' }}>
-        <Row first name="Name" value={name} />
-        <Row name="Email" value={user?.email} />
-        <Row name="Throwing days" value={daysShown} />
-        <Row name="Arm" value={extra.arm} />
-        <Row name="Position" value={extra.position} />
-        <Row name="Level" value={extra.level} />
-        <Row name="Season" value={seasonText[extra.season_status] ?? extra.season_status} />
-        <Row name="Time off" value={extra.shutdown} />
-        <Row name="Top velocity" value={extra.top_velocity_mph != null ? `${extra.top_velocity_mph} mph` : profile?.velocity} />
-        <Row name="Long toss max" value={extra.long_toss_max_ft != null ? `${extra.long_toss_max_ft} ft` : null} />
-        <Row name="Goal" value={extra.goal} />
-        <Row name="Mound distance" value={extra.mound_distance_ft != null ? moundLabel(extra.mound_distance_ft) : null} />
-        <Row name="First game" value={extra.game_date} />
+    <AppFrame>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div style={{ width: 64, height: 64, borderRadius: '50%', border: `2px solid ${colors.tan}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: fonts.display, fontWeight: 800, fontSize: 26 }}>{initials}</div>
+        <div>
+          <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 30, textTransform: 'uppercase', lineHeight: 1 }}>{d.first_name} {d.last_name}</div>
+          <div style={{ fontSize: 14, color: colors.muted, marginTop: 4 }}>{user?.email}</div>
+        </div>
       </div>
+      {profile?.program_ready && <div style={{ ...label, color: colors.tan }}>{phaseLabel(profile.phase, profile.week_in_phase).toUpperCase()}</div>}
 
-      <Link href="/profile/edit" style={{ ...btnDark(false), textAlign: 'center', textDecoration: 'none' }}>Edit profile</Link>
+      <Section title="PLAYER">
+        <Field name="FIRST NAME"><input style={inputBox} value={form.firstName} onChange={(e) => set('firstName', e.target.value)} /></Field>
+        <Field name="LAST NAME"><input style={inputBox} value={form.lastName} onChange={(e) => set('lastName', e.target.value)} /></Field>
+        <Field name="BIRTHDAY"><div style={{ ...inputBox, display: 'flex', alignItems: 'center', color: colors.muted }}>{bday ? `${MONTHS[bday.getMonth()]} ${bday.getDate()}, ${bday.getFullYear()}` : '—'}</div></Field>
+        <Field name="ARM">{seg(ARM_OPTIONS, form.arm, (v) => set('arm', v))}</Field>
+        <Field name="POSITION"><select style={inputBox} value={form.position} onChange={(e) => set('position', e.target.value)}>{POSITION_OPTIONS.map((o) => <option key={o}>{o}</option>)}</select></Field>
+        <Field name="LEVEL"><select style={inputBox} value={form.level} onChange={(e) => set('level', e.target.value)}><option value="">Choose…</option>{LEVEL_OPTIONS.map((o) => <option key={o}>{o}</option>)}</select></Field>
+      </Section>
 
-      {profile?.program_ready && (
-        <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={label}>Throwing days</div>
-          <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5 }}>
-            {pending
-              ? `Changing to ${daysShown}. It starts with your next full week (in ${startsIn} ${startsIn === 1 ? 'day' : 'days'}). Until then your current week stays as it is.`
-              : 'Need different days? Pick them above. A change starts with your next full week, so this week stays as planned.'}
-          </p>
-          <WeekdayPicker value={pickedDays} onChange={setDays} />
-          {daysError && <p role="alert" style={{ margin: 0, fontSize: '14px', color: colors.error }}>{daysError}</p>}
-          {daysMsg && <p role="status" style={{ margin: 0, fontSize: '14px', color: colors.amber }}>{daysMsg}</p>}
-          <button type="button" disabled={!days || !!daysError || daysBusy} onClick={changeDays} style={{ ...btnOutline, opacity: !days || daysError || daysBusy ? 0.5 : 1 }}>
-            {daysBusy ? 'Saving…' : 'Change my days'}
-          </button>
-        </div>
-      )}
+      <Section title="SEASON">
+        <Field name="STATUS"><div style={{ ...inputBox, display: 'flex', alignItems: 'center', color: colors.muted }}>{SEASON[d.season_status] ?? '—'}</div></Field>
+        <Field name="FIRST GAME"><input type="date" style={inputBox} value={form.gameDate} onChange={(e) => set('gameDate', e.target.value)} /></Field>
+      </Section>
 
-      {profile?.program_ready && (
-        <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={label}>My numbers</div>
-          <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5 }}>
-            Numbers only go up. Threw harder or longer than your max? Enter the new number.
-          </p>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '14px', color: colors.onBlueMuted }}>
-            New top velocity (mph){extra.top_velocity_mph != null ? `, now ${extra.top_velocity_mph}` : ''}
-            <input inputMode="numeric" value={nums.velocity} onChange={(e) => setNums((n) => ({ ...n, velocity: e.target.value.replace(/\D/g, '') }))} style={input} />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '14px', color: colors.onBlueMuted }}>
-            New long toss max (ft){extra.long_toss_max_ft != null ? `, now ${extra.long_toss_max_ft}` : ''}
-            <input inputMode="numeric" value={nums.longToss} onChange={(e) => setNums((n) => ({ ...n, longToss: e.target.value.replace(/\D/g, '') }))} style={input} />
-          </label>
-          {numsMsg && <p role="status" style={{ margin: 0, fontSize: '14px', color: colors.amber }}>{numsMsg}</p>}
-          <button type="button" disabled={numsBusy} onClick={saveNumbers} style={{ ...btnOutline, opacity: numsBusy ? 0.5 : 1 }}>
-            {numsBusy ? 'Saving…' : 'Save new number'}
-          </button>
-        </div>
-      )}
+      <Section title="NUMBERS">
+        <Field name={`TOP MOUND VELO${d.top_velocity_mph != null ? ` · NOW ${d.top_velocity_mph} MPH` : ''}`}><input style={inputBox} inputMode="numeric" placeholder="New number (mph)" value={nums.velocity} onChange={(e) => setNums((n) => ({ ...n, velocity: e.target.value.replace(/\D/g, '') }))} /></Field>
+        <Field name={`LONG TOSS${d.long_toss_max_ft != null ? ` · NOW ${d.long_toss_max_ft} FT` : ''}`}><input style={inputBox} inputMode="numeric" placeholder="New number (ft)" value={nums.longToss} onChange={(e) => setNums((n) => ({ ...n, longToss: e.target.value.replace(/\D/g, '') }))} /></Field>
+        <div style={{ ...label, fontSize: 10, color: colors.muted }}>NUMBERS CAN ONLY GO UP.</div>
+      </Section>
 
-      {!profile?.program_ready && (
-        <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div style={label}>Setup</div>
-          <p style={{ margin: 0, fontSize: '16px' }}>Your program isn&apos;t set up yet.</p>
-          <Link href="/onboarding" style={btnDark(false)}>Finish setup</Link>
-        </div>
-      )}
+      <Section title="PROGRAM">
+        <Field name={`DAYS / WEEK · NOW ${saved.length ? weekdaysText(saved) : d.days_per_week ?? '—'}`}><WeekdayPicker value={picked} onChange={setDays} /></Field>
+        {daysError && <div role="alert" style={{ color: colors.error, fontSize: 14 }}>{daysError}</div>}
+        <Field name="GOAL"><select style={inputBox} value={form.goal} onChange={(e) => set('goal', e.target.value)}>{GOAL_CHOICES.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}</select></Field>
+        <div style={{ ...label, fontSize: 10, color: colors.muted }}>{pending ? 'A CHANGE IS WAITING FOR NEXT FULL WEEK.' : 'A CHANGE STARTS NEXT FULL WEEK.'}</div>
+      </Section>
 
-      {profile?.program_ready && untouched && (
-        <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={label}>Setup</div>
-          <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5 }}>
-            Something wrong in your answers? You haven&apos;t trained yet, so you can redo your setup and we&apos;ll rebuild your first week.
-          </p>
-          {redoError && <p style={{ margin: 0, fontSize: '14px', color: colors.amber }}>{redoError}</p>}
-          <button type="button" disabled={redoing} onClick={redoSetup} style={{ ...btnOutline, opacity: redoing ? 0.5 : 1 }}>
-            {redoing ? 'Resetting…' : 'Redo my setup'}
-          </button>
-        </div>
-      )}
+      <Section title="ACCOUNT">
+        <NavRow name="EMAIL" value={user?.email} href="/profile/email" />
+        <NavRow name="PASSWORD" value="Change" href="/forgot" />
+      </Section>
 
-      <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div style={label}>Account</div>
-        <button type="button" disabled={signingOut} onClick={signOut} style={{ ...btnOutline, opacity: signingOut ? 0.5 : 1 }}>
-          {signingOut ? 'Signing out…' : 'Sign out'}
-        </button>
-      </div>
+      <Section title="MORE">
+        <NavRow name="GEAR" value="Equipment" href="/profile/gear" />
+        <NavRow name="TERMS + WAIVER" value={d.agreed_at ? `Signed ${MONTHS[new Date(d.agreed_at).getMonth()]} ${new Date(d.agreed_at).getDate()}` : 'View'} href="/profile/terms" />
+        <NavRow name="HELP + FEEDBACK" value="Questions, bugs" href="/help" />
+      </Section>
+
+      {msg && <div role="status" style={{ fontSize: 14, color: /^Saved/.test(msg) ? colors.tan : colors.error }}>{msg}</div>}
+      <button type="button" disabled={busy} onClick={save} style={{ height: 55, border: 'none', borderRadius: 4, backgroundColor: colors.blue, color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: 26, letterSpacing: '0.08em', opacity: busy ? 0.6 : 1, cursor: 'pointer' }}>{busy ? 'SAVING…' : 'SAVE'}</button>
     </AppFrame>
   );
 }
