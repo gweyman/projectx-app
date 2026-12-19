@@ -9,6 +9,7 @@ import { daysForSlot, dayLabel, dayCode, dayTone, isRestSlot, isMissedLog, phase
 import { colors, fonts, label, box, display, btnDark, btnOutline } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
 import Workout from '@/components/Workout';
+import HoldButton from '@/components/HoldButton';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
@@ -148,7 +149,7 @@ export default function DashboardPage() {
         {bigName(skipped ? 'Skipped today' : 'Rest day')}
         <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '22px', letterSpacing: '0.04em' }}>{skipped ? `${todayName.toUpperCase()} · MARKED SKIPPED` : 'NO THROWING TODAY'}</div>
         <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.5 }}>
-          {skipped ? 'No problem. Your next throwing day will be a little lighter to ease you back in.' : adjusted?.message ?? 'No throwing today. Recovery is part of the program.'}
+          {skipped ? 'No problem. Your plan has been adjusted.' : adjusted?.message ?? 'No throwing today. Recovery is part of the program.'}
         </p>
         {nextLine && (<div><div style={label}>NEXT THROW</div><div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '24px', marginTop: '4px', textTransform: 'uppercase' }}>{nextLine}</div></div>)}
         <button type="button" disabled={busy} onClick={acknowledgeRest} style={{ ...btnDark(busy), border: `2px solid ${colors.white}` }}>
@@ -210,11 +211,11 @@ export default function DashboardPage() {
       {canSkip && askSkip && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', border: `1px solid ${colors.edge}`, borderRadius: '4px', padding: '16px' }}>
               <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5 }}>
-                Today's session will be marked skipped. Your next throwing day will be a little lighter.
+                Today's session will be marked skipped. Press and hold the button to confirm.
               </p>
-              <button type="button" disabled={busy} onClick={skipToday} style={btnDark(busy)}>
-                {busy ? 'Saving…' : 'Yes, skip today'}
-              </button>
+              <HoldButton disabled={busy} onConfirm={skipToday} style={btnDark(busy)}>
+                {busy ? 'Saving…' : 'Hold to skip today'}
+              </HoldButton>
               <button
                 type="button"
                 disabled={busy}

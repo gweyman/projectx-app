@@ -14,10 +14,10 @@ describe('"I can\'t throw today"', () => {
     const now = current(t);
     expect(now.day_type).toBe('moderate');
     expect(now.hybrid_role).toBe('A');
-    expect(now.target_throw_count).toBe(Math.max(5, Math.round(first.target_throw_count * 0.92)));
-    expect(now.target_throw_count_min).toBeLessThanOrEqual(now.target_throw_count);
+    // Hybrid days are never trimmed for a skip: same targets as the day that was skipped.
+    expect(now.target_throw_count).toBe(first.target_throw_count);
     expect(now.target_velocity).toBe(first.target_velocity);
-    expect(now.soreness_adjustment.message).toMatch(/missed your last scheduled slot/i);
+    expect(now.soreness_adjustment).toBeFalsy();
     expect([3, 4, 5, 6, 7].map((n) => slot(t, n).day_type)).toEqual(['off', 'light_catch', 'moderate', 'off', 'off']);
   });
 
@@ -47,17 +47,23 @@ describe('"I can\'t throw today"', () => {
     if (Number(first.target_distance) <= 120) expect(Number(current(t).target_distance)).toBe(Number(first.target_distance));
   });
 
-  it('trims only the made-up day, not the one after', async () => {
+  it('a skipped non-Hybrid day still trims the next throwing day by 8%, once', async () => {
     const { tables: t, db } = await setup();
-    await skip(db, t);
-    expect(slot(t, 2).soreness_adjustment?.reason).toBe('unavailable_reduction');
-    expect(slot(t, 4).day_type).toBe('light_catch');
-    expect(slot(t, 4).soreness_adjustment).toBeFalsy();
+    await playDay(t, db); // Hybrid A done
+    await skip(db, t); // Light Catch skipped
+    await playDay(t, db); // slot 3 is a rest day
+    const now = current(t);
+    expect(now.slot_number).toBe(4);
+    expect(now.soreness_adjustment?.reason).toBe('unavailable_reduction');
+    expect(now.target_throw_count).toBeGreaterThanOrEqual(5);
+    expect(slot(t, 5).soreness_adjustment).toBeFalsy();
   });
 
   it('the trim survives the arm check', async () => {
     const { tables: t, db } = await setup();
-    await skip(db, t);
+    await playDay(t, db);
+    await skip(db, t); // Light Catch skipped
+    await playDay(t, db); // rest day
     await runPreSessionCheck(db, 'u1', current(t).id, 2);
     expect(current(t).soreness_adjustment.message).toMatch(/missed your last scheduled slot/i);
   });
@@ -83,12 +89,16 @@ describe('"I can\'t throw today"', () => {
     expect(later.target_throw_count).toBeGreaterThanOrEqual(planned.target_throw_count);
   });
 
-  it('a skipped Hybrid B just moves on: nothing in the week changes', async () => {
+  it('a skipped Hybrid B moves to the next slot when a throwing day still follows', async () => {
     const { tables: t, db } = await setup(); // 4-day: A, LC, off, LC, B, off, off
     for (let i = 0; i < 4; i++) await playDay(t, db);
-    const before = [6, 7, 8, 9, 10, 11].map((n) => slot(t, n)?.day_type);
+    expect(current(t).hybrid_role).toBe('B');
     await skip(db, t);
-    expect([6, 7, 8, 9, 10, 11].map((n) => slot(t, n)?.day_type)).toEqual(before);
+    const moved = slot(t, 6);
+    expect(moved.day_type).toBe('moderate');
+    expect(moved.hybrid_role).toBe('B');
+    expect(moved.soreness_adjustment).toBeFalsy();
+    expect(slot(t, 7).day_type).toBe('off');
   });
 
   it('Hybrid A moves to the next slot only if Hybrid B is still 48 hours away', async () => {
