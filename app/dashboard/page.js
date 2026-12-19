@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { useRouter } from 'next/navigation';
-import { daysForSlot, dayLabel, dayCode, isRestSlot, isMissedLog, phaseLabel, parseLocalDate, WEEKDAY_SHORT, postJson } from '@/lib/dayTypes';
+import { daysForSlot, dayLabel, dayCode, dayTone, isRestSlot, isMissedLog, phaseLabel, parseLocalDate, WEEKDAY_SHORT, postJson } from '@/lib/dayTypes';
 import { colors, fonts, label, box, display, btnDark, btnOutline } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
 import Workout from '@/components/Workout';
@@ -138,7 +138,7 @@ export default function DashboardPage() {
       ) : (
         <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '28px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div style={label}>{todayLine}</div>
+            <div style={label}>{phaseLabel(profile.phase, profile.week_in_phase).toUpperCase()}</div>
             <h1 style={{ ...display('clamp(48px, 20vw, 84px)'), lineHeight: 0.88 }}>
               {dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number), today.hybrid_role)}
             </h1>
@@ -228,18 +228,6 @@ export default function DashboardPage() {
       </div>
     </AppFrame>
   );
-}
-
-// Color for a day box (CEO, 2026-12-18): Moderate days yellow, Bullpens blue, Long Toss
-// green, Light Catch cyan, Recovery red, Deload pink, off days gray.
-function dayTone(t) {
-  if (t === 'off') return colors.quiet;
-  if (t === 'long_toss') return colors.green;
-  if (t === 'light_catch') return colors.cyan;
-  if (t === 'recovery') return colors.red;
-  if (t === 'deload') return colors.deload;
-  if (t === 'bullpen' || t === 'bullpen_touch') return colors.bullpen;
-  return colors.amber;
 }
 
 // "A, B Hybrid · LC Light Catch" built from the day types actually in the week.

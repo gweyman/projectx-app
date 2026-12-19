@@ -69,7 +69,7 @@ export default function LoginPage() {
     }
 
     // --- create account ---
-    const { data, error: signUpError } = await supabase.auth.signUp({ email: addr, password });
+    const { data, error: signUpError } = await supabase.auth.signUp({ email: addr, password, options: { emailRedirectTo: `${window.location.origin}/auth/confirmed` } });
     if (signUpError) {
       setLoading(false);
       if (/already registered|already been registered/i.test(signUpError.message || '')) {
@@ -89,7 +89,7 @@ export default function LoginPage() {
     }
     setLoading(false);
     if (!hasSession) {
-      setNotice('Almost there. Check your email for a confirmation link, then come back here and log in to finish setting up.');
+      router.push(`/check-email?email=${encodeURIComponent(addr)}`);
       return;
     }
     router.push('/onboarding');
@@ -162,6 +162,10 @@ export default function LoginPage() {
             <input type={showPw ? 'text' : 'password'} required autoComplete="new-password" placeholder="Type it again" value={confirm} onChange={(e) => setConfirm(e.target.value)} style={bare} />
           </div>
         </label>
+      )}
+
+      {!signup && (
+        <Link href="/forgot" style={{ fontSize: '15px', marginTop: '18px', color: colors.white }}>Forgot your password?</Link>
       )}
 
       {signup && (

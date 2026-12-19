@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { getSupabaseConfig } from '@/lib/supabase/config';
 
-const REQUIRES_SESSION = ['/dashboard', '/session', '/report', '/history', '/profile'];
+const REQUIRES_SESSION = ['/dashboard', '/session', '/report', '/history', '/profile', '/calendar', '/help', '/feedback'];
 
 export async function middleware(request) {
   let response = NextResponse.next({ request });
@@ -90,6 +90,9 @@ export const config = {
     '/report/:path*',
     '/history/:path*',
     '/profile/:path*',
+    '/calendar/:path*',
+    '/help/:path*',
+    '/feedback/:path*',
     '/login',
   ],
 };
