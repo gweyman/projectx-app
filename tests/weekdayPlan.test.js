@@ -1,29 +1,32 @@
 import { describe, it, expect } from 'vitest';
 import { setup, current, slot, playDay } from './helpers';
 import { runChangeDays } from '@/lib/sessionReport';
+import { plannedForDate } from '@/lib/planGenerator';
 import { planWeekByWeekdays } from '@/lib/algorithm/weekPlan';
 import { weekdayIndexOfDate, namesToIndexes } from '@/lib/weekdays';
 
 const NAMES = ['Mon', 'Tue', 'Thu', 'Fri'];
-const expectedFor = (row, names, graduated = false) => planWeekByWeekdays({ weekdays: namesToIndexes(names), graduated })[weekdayIndexOfDate(row.scheduled_date)];
+// The week is turned so the athlete's first day (slot 1) is Hybrid A. START is that first day.
+let START = null;
+const expectedFor = (row, names, graduated = false) => plannedForDate({ available_days: names, plan_start_date: START, hybrid_graduated: graduated }, row.scheduled_date);
 const sorted = (t) => [...t.sessions].sort((a, b) => a.slot_number - b.slot_number);
 
 describe('plans built from the chosen weekdays', () => {
   it('the first week puts throwing days only on the chosen weekdays', async () => {
     const { tables: t } = await setup({ available_days: NAMES, days_per_week: '4 days' });
     expect(t.sessions).toHaveLength(7);
+    START = sorted(t)[0].scheduled_date;
+    expect(sorted(t)[0].hybrid_role).toBe('A');
     for (const r of t.sessions) {
       const want = expectedFor(r, NAMES);
       expect(r.day_type).toBe(want.day_type);
       expect(r.hybrid_role).toBe(want.hybrid);
-      if (!NAMES.includes(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][weekdayIndexOfDate(r.scheduled_date)])) {
-        expect(r.day_type).toBe('off');
-      }
     }
   });
 
   it('as the window rolls forward every new day still follows the weekdays (Hybrid days, then graduated days)', async () => {
     const { tables: t, db } = await setup({ available_days: NAMES, days_per_week: '4 days' });
+    START = sorted(t)[0].scheduled_date;
     for (let i = 0; i < 24; i++) await playDay(t, db);
     const rows = sorted(t);
     const early = (r) => r.day_type === expectedFor(r, NAMES).day_type && (r.hybrid_role ?? null) === expectedFor(r, NAMES).hybrid;

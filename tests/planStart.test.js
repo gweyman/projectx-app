@@ -23,18 +23,26 @@ describe('first plan for a long shutdown', () => {
   }
 });
 
-describe('same first day whenever the athlete signs up', () => {
+describe('first day is whatever the athlete picks', () => {
   afterEach(() => vi.useRealTimers());
-  const profile = { days_per_week: '4 days', available_days: ['Mon', 'Tue', 'Thu', 'Fri'], velocity: '85 mph', top_velocity_mph: 85, long_toss_max_ft: 250, shutdown: '1 week', hybrid_graduated: false };
-  for (let day = 14; day <= 20; day++) {
-    it(`sign-up on Dec ${day} starts on Hybrid A`, async () => {
-      vi.useFakeTimers(); vi.setSystemTime(new Date(`2026-12-${day}T15:00:00`));
-      const sb = fakeSupabase();
-      await generateInitialPlan(sb, 'u1', profile);
-      const first = sb.out.sessions[0];
-      expect(first.slot_number).toBe(1);
-      expect(first.hybrid_role).toBe('A');
-      expect(sb.out.sessions.map((s) => s.day_type).slice(0, 3)).toEqual(['moderate', 'light_catch', 'off']);
-    });
+  const base = { velocity: '85 mph', top_velocity_mph: 85, long_toss_max_ft: 250, shutdown: '1 week', hybrid_graduated: false };
+  const weeks = {
+    '2 days': ['Mon', 'Thu'], '3 days': ['Mon', 'Wed', 'Fri'], '4 days': ['Mon', 'Tue', 'Thu', 'Fri'],
+    '5 days': ['Mon', 'Tue', 'Wed', 'Fri', 'Sat'], '6 days': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], '7 days': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+  };
+  for (const [label, days] of Object.entries(weeks)) {
+    for (let day = 19; day <= 25; day++) {
+      it(`${label}: start Dec ${day} is slot 1 = Hybrid ${label === '2 days' ? 'C' : 'A'}`, async () => {
+        vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-19T15:00:00'));
+        const sb = fakeSupabase();
+        await generateInitialPlan(sb, 'u1', { ...base, days_per_week: label, available_days: days, plan_start_date: `2026-12-${day}` });
+        const rows = sb.out.sessions;
+        expect(rows[0].slot_number).toBe(1);
+        expect(rows[0].scheduled_date).toBe(`2026-12-${day}`);
+        expect(rows[0].hybrid_role).toBe(label === '2 days' ? 'C' : 'A');
+        // spacing: a Hybrid B day never follows another Hybrid day the next day
+        rows.forEach((r, i) => { if (r.hybrid_role === 'B' && rows[i - 1]) expect(['moderate', 'recovery', 'light_catch', 'off', 'moderate_prep']).toContain(rows[i - 1].day_type); });
+      });
+    }
   }
 });

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabaseClient';
 import { colors, fonts } from '@/lib/theme';
 import WeekdayPicker from '@/components/WeekdayPicker';
-import { weekdaysText } from '@/lib/weekdays';
+import { weekdaysText, localDateOffset, startDayLabel } from '@/lib/weekdays';
 import {
   SEASON_STATUS, SEASON_OPTIONS, SHUTDOWN_OPTIONS, SEASON_END_OPTIONS, GAMES_PER_WEEK_OPTIONS,
   ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_CHOICES, RECENCY_OPTIONS,
@@ -576,6 +576,13 @@ export default function OnboardingPage() {
               <div style={{ ...mono, fontSize: 14 }}>{form.weekdays.length} {form.weekdays.length === 1 ? 'DAY' : 'DAYS'} · {weekdaysText(form.weekdays).toUpperCase()}</div>
             </>
           )}
+          <Label>WHEN DO YOU WANT TO START?</Label>
+          <Grid items={[0, 1, 2, 3, 4, 5, 6]} per={2} render={(n) => {
+            const date = localDateOffset(n);
+            const on = (form.startDate || localDateOffset(0)) === date;
+            return <Chip key={date} label={startDayLabel(date, n)} size={16} on={on} onClick={() => set('startDate', date)} />;
+          }} />
+          <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 10 }}>This is your first throwing day. Everyone starts the program the same way, so your week follows from this day.</div>
           <Label>HOW FAR IS YOUR MOUND?</Label>
           <Row gap={6}>
             {MOUND_OPTIONS.map((o) => <Chip key={o.value} label={o.label} size={14} on={form.moundFt === o.value} onClick={() => set('moundFt', o.value)} />)}
