@@ -610,8 +610,8 @@ export default function OnboardingPage() {
         </>
       )}
 
+      <ErrorBox>{submitError}</ErrorBox>
       <div style={{ marginTop: 28 }}>
-      <div style={{ marginTop: 'auto', paddingTop: 28 }}>
         <Row gap={12}>
           {step > 1 && <button type="button" onClick={back} style={backBtn}>Back</button>}
           <button type="button" disabled={busy} onClick={next} style={{ ...primaryBtn(busy), flex: 1 }}>{busy ? 'Saving…' : 'Next'}</button>
