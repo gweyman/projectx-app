@@ -22,6 +22,25 @@ describe('"I can\'t throw today"', () => {
     expect([2, 3, 4, 5, 6, 7, 8].map((n) => slot(t, n).day_type)).toEqual(['moderate', 'light_catch', 'off', 'light_catch', 'moderate', 'off', 'off']);
   });
 
+  it('only a skipped Hybrid day shifts the week: a skipped Light Catch just moves on', async () => {
+    const { tables: t, db } = await setup();
+    await playDay(t, db); // Hybrid A done
+    const before = [3, 4, 5, 6, 7].map((n) => slot(t, n).day_type);
+    expect(current(t).day_type).toBe('light_catch');
+    await skip(db, t);
+    expect([3, 4, 5, 6, 7].map((n) => slot(t, n).day_type)).toEqual(before);
+    expect(t.profiles[0].phase_start_slot ?? 1).toBe(1);
+  });
+
+  it('after the Hybrids graduate, a skipped Moderate does not shift the week', async () => {
+    const { tables: t, db } = await setup({ hybrid_graduated: true });
+    expect(current(t).day_type).toBe('moderate');
+    const before = [2, 3, 4, 5, 6, 7].map((n) => slot(t, n).day_type);
+    await skip(db, t);
+    expect([2, 3, 4, 5, 6, 7].map((n) => slot(t, n).day_type)).toEqual(before);
+    expect(t.profiles[0].phase_start_slot ?? 1).toBe(1);
+  });
+
   it('only trims distance above 120 ft', async () => {
     const { tables: t, db } = await setup();
     const first = { ...current(t) };
