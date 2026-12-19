@@ -230,12 +230,15 @@ export default function DashboardPage() {
   );
 }
 
-// Color for a day box: Long Toss green, Recovery red, Light Catch cyan, off days gray, the rest yellow.
+// Color for a day box (CEO, 2026-12-18): Moderate days yellow, Bullpens blue, Long Toss
+// green, Light Catch cyan, Recovery red, Deload pink, off days gray.
 function dayTone(t) {
   if (t === 'off') return colors.quiet;
   if (t === 'long_toss') return colors.green;
-  if (t === 'recovery') return colors.uiBlue;
   if (t === 'light_catch') return colors.cyan;
+  if (t === 'recovery') return colors.red;
+  if (t === 'deload') return colors.deload;
+  if (t === 'bullpen' || t === 'bullpen_touch') return colors.bullpen;
   return colors.amber;
 }
 
