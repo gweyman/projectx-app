@@ -440,7 +440,7 @@ export default function OnboardingPage() {
           <div style={{ ...mono, alignSelf: 'center', fontSize: 11 }}>{todayLabel()}</div>
         </Row>
         <ErrorBox>{submitError}</ErrorBox>
-        <div style={{ marginTop: 'auto', paddingTop: 28 }}>
+        <div style={{ marginTop: 28 }}>
           <Row gap={12}>
             <button type="button" onClick={back} style={backBtn}>Back</button>
             <button type="button" disabled={busy} onClick={submitAgree} style={{ ...primaryBtn(busy), flex: 1 }}>{busy ? 'Saving…' : 'Build my plan'}</button>
@@ -610,7 +610,7 @@ export default function OnboardingPage() {
         </>
       )}
 
-      <ErrorBox>{submitError}</ErrorBox>
+      <div style={{ marginTop: 28 }}>
       <div style={{ marginTop: 'auto', paddingTop: 28 }}>
         <Row gap={12}>
           {step > 1 && <button type="button" onClick={back} style={backBtn}>Back</button>}

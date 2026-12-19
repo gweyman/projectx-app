@@ -20,7 +20,7 @@ export async function POST() {
   // feeds the algorithm.
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('days_per_week, velocity, pulldown, program_ready, intake_step, adult_confirmed, healthy_confirmed, agreed_at')
+    .select('*') // the plan builder needs shutdown, weekdays, top numbers and more: never list columns here
     .eq('id', user.id)
     .single();
 
