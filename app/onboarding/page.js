@@ -8,122 +8,178 @@ import WeekdayPicker from '@/components/WeekdayPicker';
 import { weekdaysText } from '@/lib/weekdays';
 import {
   SEASON_STATUS, SEASON_OPTIONS, SHUTDOWN_OPTIONS, SEASON_END_OPTIONS, GAMES_PER_WEEK_OPTIONS,
-  ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_OPTIONS, RECENCY_OPTIONS,
-  EQUIPMENT_OPTIONS, VELO_PROG_OPTIONS, WEIGHT_AGE_OPTIONS, UNKNOWN, CAGE_ONLY, MOUND_OPTIONS,
+  ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_CHOICES, RECENCY_OPTIONS,
+  EQUIPMENT_OPTIONS, VELO_PROG_OPTIONS, WEIGHT_AGE_OPTIONS, UNKNOWN, MOUND_OPTIONS, NO_SEASON_LABEL,
+  MONTHS, birthdayString, isMinorBirthday,
   velocityChoices, pulldownChoices, longTossChoices, missingFields,
-  STEPS, STEP_COUNT, EMPTY_FORM, stepMissing, stepUpdate, resumeStep, profileToForm,
+  STEPS, STEP_COUNT, AGREE_STEP, EMPTY_FORM, stepMissing, stepUpdate, resumeStep, profileToForm,
+  needsDoctor, agreeMissing, agreeUpdate, nameMatches,
 } from '@/lib/intake';
 
-const s = {
-  page: { minHeight: '100vh', backgroundColor: colors.black, padding: '40px 16px', fontFamily: fonts.body },
-  wrap: { maxWidth: '680px', margin: '0 auto' },
-  header: { backgroundColor: '#111', border: '1px solid #222', borderBottom: 'none', borderRadius: '12px 12px 0 0', padding: '28px 32px' },
-  eyebrow: { fontSize: '11px', letterSpacing: '0.15em', textTransform: 'uppercase', color: colors.uiBlue, marginBottom: '8px' },
-  title: { fontFamily: fonts.display, fontSize: '44px', fontWeight: 800, color: 'white', letterSpacing: '0.04em', marginBottom: '8px', lineHeight: 0.95 },
-  subtitle: { fontSize: '13px', color: '#666', lineHeight: 1.6 },
-  progressBar: { height: '2px', backgroundColor: '#222', borderRadius: '2px', overflow: 'hidden', marginTop: '20px' },
-  progressFill: { height: '100%', backgroundColor: colors.amber, borderRadius: '2px', transition: 'width 0.4s ease' },
-  progressLabels: { display: 'flex', justifyContent: 'space-between', marginTop: '8px' },
-  progressText: { fontSize: '11px', color: '#444', fontFamily: fonts.mono },
-  body: { backgroundColor: '#0d0d0d', border: '1px solid #222', borderTop: 'none' },
-  section: { padding: '28px 32px', borderBottom: '1px solid #1a1a1a' },
-  secLabel: { display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' },
-  secLabelText: { fontSize: '10px', fontWeight: 700, letterSpacing: '0.15em', textTransform: 'uppercase', color: colors.uiBlue, whiteSpace: 'nowrap' },
-  secLabelLine: { flex: 1, height: '1px', backgroundColor: '#1a1a1a' },
-  fieldLabel: { fontSize: '13px', fontWeight: 500, color: '#ddd', marginBottom: '4px' },
-  hint: { fontSize: '12px', color: '#555', lineHeight: 1.5, marginBottom: '10px' },
-  input: { width: '100%', padding: '10px 12px', backgroundColor: '#111', border: '1px solid #2a2a2a', borderRadius: '6px', fontSize: '13px', color: 'white', outline: 'none', boxSizing: 'border-box' },
-  textarea: { width: '100%', padding: '10px 12px', backgroundColor: '#111', border: '1px solid #2a2a2a', borderRadius: '6px', fontSize: '13px', color: 'white', outline: 'none', resize: 'vertical', minHeight: '80px', boxSizing: 'border-box', fontFamily: fonts.body },
-  grid2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' },
-  grid3: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' },
-  grid7: { display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '6px' },
-  qitem: { marginBottom: '20px' },
-  submitArea: { backgroundColor: '#111', border: '1px solid #222', borderTop: 'none', borderRadius: '0 0 12px 12px', padding: '24px 32px' },
-  submitBtn: { width: '100%', minHeight: '52px', padding: '14px', fontFamily: fonts.display, fontSize: '22px', fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', backgroundColor: colors.blue, color: 'white', border: `2px solid ${colors.white}`, borderRadius: '4px', cursor: 'pointer' },
-  submitNote: { fontSize: '11px', color: '#444', textAlign: 'center', marginTop: '10px' },
-  errorNote: { marginTop: '16px', padding: '12px 16px', backgroundColor: '#2b0d0d', border: '1px solid #5a1a1a', borderRadius: '6px', fontSize: '12px', color: '#ef4444', lineHeight: 1.5 },
-  success: { minHeight: '100vh', backgroundColor: colors.black, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' },
-  successInner: { textAlign: 'center', maxWidth: '400px' },
-  successIcon: { width: '64px', height: '64px', borderRadius: '50%', backgroundColor: colors.blue, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px', fontSize: '24px', color: 'white' },
-  successTitle: { fontFamily: fonts.display, fontSize: '56px', fontWeight: 800, color: 'white', letterSpacing: '0.04em', marginBottom: '12px', lineHeight: 0.95 },
-  successSub: { fontSize: '14px', color: '#666', lineHeight: 1.6 },
+// Layout and wording come from the "TRO screens 2" boards: Setup 1 to 5,
+// Under 18, Before your plan (Agree) and See a doctor first (Stop).
+
+const TITLES = {
+  1: ['Who you are', 'So we know who we are building this for.'],
+  2: ['Where you are now', 'This decides where your first week starts.'],
+  3: ['Your numbers', "Know them? Enter them. Don't? We never guess. We find them as you train."],
+  4: ['Your program', 'Which days can you throw, and what are you after?'],
+  5: ['A little more', 'All optional. Skip anything you like.'],
 };
 
-function optBtn(selected) {
-  return {
-    display: 'flex', alignItems: 'center', gap: '10px',
-    padding: '10px 14px', borderRadius: '6px', cursor: 'pointer',
-    fontSize: '13px', textAlign: 'left', border: 'none', transition: 'all 0.12s',
-    backgroundColor: selected ? colors.blue : '#111',
-    color: selected ? 'white' : '#aaa',
-    outline: selected ? `1px solid ${colors.uiBlue}` : '1px solid #222',
-  };
+const mono = { fontFamily: fonts.mono, fontWeight: 600, fontSize: '12px', letterSpacing: '0.08em', color: colors.white };
+const boxBase = { boxSizing: 'border-box', minHeight: '54px', borderRadius: '4px', border: `1px solid ${colors.edge}`, backgroundColor: 'transparent', color: colors.white, fontFamily: fonts.body };
+
+function Label({ children, mt = 20 }) {
+  return <div style={{ ...mono, marginTop: mt, marginBottom: 8 }}>{children}</div>;
 }
 
-function dot(selected) {
-  return {
-    width: '13px', height: '13px', borderRadius: '50%', flexShrink: 0,
-    border: selected ? `1px solid ${colors.uiBlue}` : '1px solid #444',
-    backgroundColor: selected ? colors.uiBlue : 'transparent',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-  };
-}
-
-function sq(selected) {
-  return {
-    width: '13px', height: '13px', borderRadius: '3px', flexShrink: 0,
-    border: selected ? `1px solid ${colors.uiBlue}` : '1px solid #444',
-    backgroundColor: selected ? colors.uiBlue : 'transparent',
-  };
-}
-
-function Radio({ name, value, label, selected, onSelect }) {
+// A choice button. `sub` is the small line under the title.
+function Chip({ label, sub, on, onClick, size = 16, align = 'center' }) {
   return (
-    <button type="button" onClick={() => onSelect(name, value)} style={optBtn(selected)}>
-      <span style={dot(selected)}>{selected && <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: 'white', display: 'block' }} />}</span>
-      {label}
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      style={{
+        ...boxBase, flex: 1, padding: '10px 14px', cursor: 'pointer', display: 'flex', flexDirection: 'column',
+        justifyContent: 'center', alignItems: align === 'left' ? 'flex-start' : 'center', textAlign: align,
+        border: on ? `2px solid ${colors.blue}` : boxBase.border, backgroundColor: on ? colors.blue : 'transparent',
+      }}
+    >
+      <span style={{ fontSize: size }}>{label}</span>
+      {sub && <span style={{ fontSize: '13px', marginTop: 2, opacity: 0.85 }}>{sub}</span>}
     </button>
   );
 }
 
-function Check({ value, label, checked, onToggle }) {
-  return (
-    <button type="button" onClick={() => onToggle(value)} style={optBtn(checked)}>
-      <span style={sq(checked)} />
-      {label}
-    </button>
-  );
+function Row({ children, gap = 8 }) {
+  return <div style={{ display: 'flex', gap }}>{children}</div>;
 }
 
-function Dropdown({ value, onChange, children, style }) {
+// Chips laid out in rows of `per`.
+function Grid({ items, per, render }) {
+  const rows = [];
+  for (let i = 0; i < items.length; i += per) rows.push(items.slice(i, i + per));
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} style={{ ...s.input, appearance: 'auto', ...style }}>
-      {children}
-    </select>
-  );
-}
-
-function Req() { return <span style={{ color: colors.amber }}>*</span>; }
-
-function SL({ num, title }) {
-  return (
-    <div style={s.secLabel}>
-      <span style={s.secLabelText}>{num} — {title}</span>
-      <div style={s.secLabelLine} />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {rows.map((r, i) => (
+        <Row key={i}>
+          {r.map(render)}
+          {r.length < per && Array.from({ length: per - r.length }).map((_, k) => <div key={`pad${k}`} style={{ flex: 1 }} />)}
+        </Row>
+      ))}
     </div>
   );
 }
+
+function Field({ value, onChange, placeholder, type = 'text', focus = false, autoComplete }) {
+  return (
+    <input
+      type={type}
+      value={value}
+      placeholder={placeholder}
+      autoComplete={autoComplete}
+      onChange={(e) => onChange(e.target.value)}
+      style={{ ...boxBase, width: '100%', padding: '0 16px', fontSize: '19px', outline: 'none', border: focus ? `2px solid ${colors.blue}` : boxBase.border, colorScheme: 'dark' }}
+    />
+  );
+}
+
+function Select({ value, onChange, children, flex = 1 }) {
+  return (
+    <div style={{ position: 'relative', flex }}>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{ ...boxBase, width: '100%', padding: '0 36px 0 16px', fontSize: '19px', appearance: 'none', WebkitAppearance: 'none', outline: 'none', colorScheme: 'dark' }}
+      >
+        {children}
+      </select>
+      <span style={{ position: 'absolute', right: 16, top: '50%', transform: 'translateY(-50%)', fontSize: 14, pointerEvents: 'none' }}>▾</span>
+    </div>
+  );
+}
+
+function CheckRow({ on, onToggle, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={on}
+      style={{ ...boxBase, display: 'flex', alignItems: 'center', gap: 13, padding: '12px 14px', width: '100%', textAlign: 'left', cursor: 'pointer' }}
+    >
+      <span style={{ width: 22, height: 22, boxSizing: 'border-box', borderRadius: 3, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', border: on ? 'none' : `1px solid ${colors.edge}`, backgroundColor: on ? colors.blue : 'transparent', fontFamily: fonts.display, fontWeight: 800, fontSize: 18 }}>
+        {on ? '✓' : ''}
+      </span>
+      <span style={{ fontSize: 16, lineHeight: 1.35 }}>{children}</span>
+    </button>
+  );
+}
+
+const primaryBtn = (disabled) => ({
+  boxSizing: 'border-box', minHeight: '58px', border: 'none', borderRadius: '4px', backgroundColor: colors.blue, color: colors.white,
+  fontFamily: fonts.display, fontWeight: 800, fontSize: '25px', letterSpacing: '0.08em', textTransform: 'uppercase',
+  cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.6 : 1,
+});
+const backBtn = {
+  boxSizing: 'border-box', minHeight: '58px', borderRadius: '4px', backgroundColor: colors.black, color: colors.white, border: `2px solid ${colors.white}`,
+  fontFamily: fonts.display, fontWeight: 800, fontSize: '25px', letterSpacing: '0.08em', textTransform: 'uppercase', cursor: 'pointer', padding: '0 22px',
+};
+
+function Shell({ children, right, progress }) {
+  return (
+    <div style={{ maxWidth: '430px', margin: '0 auto', minHeight: '100vh', boxSizing: 'border-box', backgroundColor: colors.black, color: colors.white, fontFamily: fonts.body, padding: '40px 24px 24px', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '30px', letterSpacing: '0.08em' }}>TRO</div>
+        {right && <div style={mono}>{right}</div>}
+      </div>
+      {progress != null && (
+        <div style={{ display: 'flex', gap: 4, marginTop: 12 }}>
+          {Array.from({ length: STEP_COUNT }).map((_, i) => (
+            <div key={i} style={{ flex: 1, height: 4, backgroundColor: i < progress ? colors.tan : colors.edge }} />
+          ))}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function Heading({ title, sub }) {
+  return (
+    <>
+      <h1 style={{ margin: '18px 0 0', fontFamily: fonts.display, fontWeight: 800, fontSize: '48px', lineHeight: 0.92, textTransform: 'uppercase' }}>{title}</h1>
+      {sub && <div style={{ fontSize: 16, lineHeight: 1.4, marginTop: 6 }}>{sub}</div>}
+    </>
+  );
+}
+
+function ErrorBox({ children }) {
+  if (!children) return null;
+  return (
+    <div role="alert" style={{ marginTop: 18, padding: '10px 14px', border: `1px solid ${colors.error}`, borderRadius: 4, fontSize: 14, lineHeight: 1.4, color: colors.error }}>
+      {children}
+    </div>
+  );
+}
+
+const today = () => new Date();
+const todayLabel = () => today().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
 
 export default function OnboardingPage() {
   const router = useRouter();
   const supabase = createClient();
 
   const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [agree, setAgree] = useState({ healthPain: '', healthDoctorNo: '', agreeTerms: false, agreeNotMedical: false, agreeWaiver: false, signedName: '' });
+  const [parent, setParent] = useState({ name: '', email: '' });
+  const [cleared, setCleared] = useState(false);
+  const [view, setView] = useState('step'); // 'step' | 'under18' | 'parentSaved' | 'stop'
   const [user, setUser] = useState(null);
   const [step, setStep] = useState(1);
   const [savedStep, setSavedStep] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  const [resumed, setResumed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const [submitted, setSubmitted] = useState(false);
@@ -146,10 +202,13 @@ export default function OnboardingPage() {
         return;
       }
       const done = profile?.intake_step ?? 0;
+      const f = profileToForm(profile);
       setSavedStep(done);
-      setForm(profileToForm(profile));
+      setForm(f);
       setStep(resumeStep(done));
-      setResumed(done > 0);
+      if (profile?.parent_status) setParent({ name: profile.parent_name ?? '', email: profile.parent_email ?? '' });
+      if (profile?.birthday && isMinorBirthday(profile.birthday)) setView(profile.parent_status ? 'parentSaved' : 'under18');
+      if (profile) setAgree((a) => ({ ...a, healthPain: profile.health_pain == null ? '' : profile.health_pain ? 'yes' : 'no', healthDoctorNo: profile.health_doctor_no == null ? '' : profile.health_doctor_no ? 'yes' : 'no' }));
       setLoaded(true);
     })();
     return () => {
@@ -158,43 +217,21 @@ export default function OnboardingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function setR(name, value) { setForm(f => ({ ...f, [name]: value })); }
-  function togArr(field, value) {
-    setForm(f => {
-      const arr = f[field] || [];
-      return { ...f, [field]: arr.includes(value) ? arr.filter(v => v !== value) : [...arr, value] };
-    });
-  }
+  const set = (name, value) => setForm((f) => ({ ...f, [name]: value }));
+  const toggleEquip = (v) => setForm((f) => ({ ...f, equipment: f.equipment.includes(v) ? f.equipment.filter((x) => x !== v) : [...f.equipment, v] }));
+  const fullName = `${form.firstName} ${form.lastName}`.trim();
 
   const inSeason = form.seasonStatus === SEASON_STATUS.IN_SEASON;
   const shutDown = form.seasonStatus === SEASON_STATUS.SHUT_DOWN;
-  const velo = velocityChoices();
-  const hasLongToss = form.longTossMax && form.longTossMax !== UNKNOWN && form.longTossMax !== CAGE_ONLY;
-  const pct = Math.round(((step - 1) / STEP_COUNT) * 100);
+  const hasLongToss = form.longTossMax && form.longTossMax !== UNKNOWN;
   const stillNeeded = (list) => 'Still needed: ' + list.map((m) => m.message).join('; ') + '.';
+  const years = [];
+  for (let y = new Date().getFullYear() - 8; y >= new Date().getFullYear() - 60; y--) years.push(y);
 
-  // Save this group of answers (and how far they got) so nothing is lost if they leave.
   async function saveStep(n) {
-    const { error } = await supabase
-      .from('profiles')
-      .upsert({ id: user.id, ...stepUpdate(n, form, savedStep) }, { onConflict: 'id' });
+    const { error } = await supabase.from('profiles').upsert({ id: user.id, ...stepUpdate(n, form, savedStep) }, { onConflict: 'id' });
     if (error) throw error;
     setSavedStep((v) => Math.max(v, n));
-  }
-
-  async function buildProgram() {
-    const missing = missingFields(form);
-    if (missing.length) {
-      const first = STEPS.find((st) => stepMissing(st.n, form).length);
-      if (first) setStep(first.n);
-      setSubmitError(stillNeeded(missing));
-      return;
-    }
-    const res = await fetch('/api/plan/generate', { method: 'POST' });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || 'Plan generation failed.');
-    setSubmitted(true);
-    setTimeout(() => router.push('/dashboard'), 1800);
   }
 
   async function next() {
@@ -207,18 +244,18 @@ export default function OnboardingPage() {
     setBusy(true);
     try {
       await saveStep(step);
-      if (step < STEP_COUNT) {
+      if (step === 1 && isMinorBirthday(birthdayString(form))) {
+        setView('under18');
+        window.scrollTo(0, 0);
+      } else if (step < STEP_COUNT) {
         setStep(step + 1);
         window.scrollTo(0, 0);
       } else {
-        await buildProgram();
+        setStep(AGREE_STEP);
+        window.scrollTo(0, 0);
       }
     } catch (e) {
-      setSubmitError(
-        step < STEP_COUNT
-          ? `We couldn't save that: ${e.message}. Please try again.`
-          : `Your answers are saved, but we couldn't build your program yet: ${e.message}. Please try again.`
-      );
+      setSubmitError(`We couldn't save that: ${e.message}. Please try again.`);
     } finally {
       setBusy(false);
     }
@@ -226,8 +263,73 @@ export default function OnboardingPage() {
 
   function back() {
     setSubmitError(null);
+    setView('step');
     setStep((n) => Math.max(1, n - 1));
     window.scrollTo(0, 0);
+  }
+
+  async function sendParent() {
+    setSubmitError(null);
+    if (!parent.name.trim()) return setSubmitError('Enter your parent or guardian\u2019s full name.');
+    if (!/^\S+@\S+\.\S+$/.test(parent.email.trim())) return setSubmitError('Enter their email address.');
+    setBusy(true);
+    try {
+      const { error } = await supabase.from('profiles').upsert({ id: user.id, parent_name: parent.name.trim(), parent_email: parent.email.trim(), parent_status: 'requested' }, { onConflict: 'id' });
+      if (error) throw error;
+      setView('parentSaved');
+    } catch (e) {
+      setSubmitError(`We couldn't save that: ${e.message}. Please try again.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Build the plan. Used by "Build my plan" on both Before your plan and See a doctor first.
+  async function buildPlan(clearedByDoctor) {
+    setSubmitError(null);
+    const allMissing = missingFields(form);
+    if (allMissing.length) {
+      const first = STEPS.find((st) => stepMissing(st.n, form).length);
+      if (first) { setView('step'); setStep(first.n); }
+      setSubmitError(stillNeeded(allMissing));
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabase.from('profiles').upsert({ id: user.id, ...agreeUpdate(agree, fullName, clearedByDoctor) }, { onConflict: 'id' });
+      if (error) throw error;
+      const res = await fetch('/api/plan/generate', { method: 'POST' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Plan generation failed.');
+      setSubmitted(true);
+      setTimeout(() => router.push('/dashboard'), 1500);
+    } catch (e) {
+      setSubmitError(`Your answers are saved, but we couldn't build your plan yet: ${e.message}. Please try again.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitAgree() {
+    setSubmitError(null);
+    const miss = agreeMissing(agree, fullName);
+    if (miss.length) return setSubmitError('Still needed: ' + miss.join('; ') + '.');
+    if (needsDoctor(agree)) {
+      // Save the answers, then ask for a doctor's clearance before building anything.
+      setBusy(true);
+      try {
+        const { error } = await supabase.from('profiles').upsert({ id: user.id, health_pain: agree.healthPain === 'yes', health_doctor_no: agree.healthDoctorNo === 'yes', signed_name: agree.signedName.trim(), healthy_confirmed: false }, { onConflict: 'id' });
+        if (error) throw error;
+        setView('stop');
+        window.scrollTo(0, 0);
+      } catch (e) {
+        setSubmitError(`We couldn't save that: ${e.message}. Please try again.`);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    await buildPlan(false);
   }
 
   async function logOut() {
@@ -240,271 +342,282 @@ export default function OnboardingPage() {
 
   if (submitted) {
     return (
-      <div style={s.success}>
-        <div style={s.successInner}>
-          <div style={s.successIcon}>✓</div>
-          <div style={s.successTitle}>YOU'RE LOCKED IN.</div>
-          <p style={s.successSub}>Your profile is set. Taking you to your dashboard now...</p>
-        </div>
-      </div>
+      <Shell>
+        <Heading title="You're set" sub="Building your first week. Taking you to Home." />
+      </Shell>
     );
   }
 
+  // ---------- Under 18 ----------
+  if (view === 'under18' || view === 'parentSaved') {
+    return (
+      <Shell right="STEP 1 OF 5" progress={1}>
+        <Heading title="A parent or guardian signs first" sub="You told us you are under 18. A parent or guardian needs to say yes before you can start." />
+        {view === 'under18' ? (
+          <>
+            <Label>PARENT OR GUARDIAN NAME</Label>
+            <Field value={parent.name} onChange={(v) => setParent((p) => ({ ...p, name: v }))} placeholder="Full name" autoComplete="off" />
+            <Label>THEIR EMAIL</Label>
+            <Field type="email" value={parent.email} onChange={(v) => setParent((p) => ({ ...p, email: v }))} placeholder="name@email.com" autoComplete="off" />
+            <Label mt={26}>WHAT HAPPENS NEXT</Label>
+            <div style={{ fontSize: 16, lineHeight: 1.45 }}>We email them a link. They read the health check, terms and waiver, and approve. You can look around the app while you wait, but your plan does not start until they approve.</div>
+            <Label mt={22}>THEY WILL AGREE TO</Label>
+            <div style={{ fontSize: 16, lineHeight: 1.7 }}>The athlete is healthy and cleared to throw<br />The terms of use and waiver<br />How we handle the athlete&apos;s information</div>
+            <ErrorBox>{submitError}</ErrorBox>
+            <div style={{ marginTop: 'auto', paddingTop: 28, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <button type="button" disabled={busy} onClick={sendParent} style={{ ...primaryBtn(busy), width: '100%' }}>Email my parent</button>
+              <button type="button" onClick={() => { setView('step'); setStep(1); }} style={{ background: 'none', border: 'none', color: colors.white, textDecoration: 'underline', fontSize: 15, cursor: 'pointer', minHeight: 44 }}>
+                I made a mistake, I am 18 or older
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div style={{ marginTop: 26, padding: '14px 16px', border: `1px solid ${colors.edge}`, borderRadius: 4, fontSize: 16, lineHeight: 1.45 }}>
+              We saved {parent.name || 'your parent or guardian'} ({parent.email}). Emailing parents is not switched on yet, so your plan stays on hold for now.
+            </div>
+            <div style={{ marginTop: 'auto', paddingTop: 28, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <button type="button" onClick={() => setView('under18')} style={{ ...backBtn, width: '100%' }}>Change their details</button>
+              <button type="button" onClick={logOut} style={{ background: 'none', border: 'none', color: colors.white, textDecoration: 'underline', fontSize: 15, cursor: 'pointer', minHeight: 44 }}>Log out</button>
+            </div>
+          </>
+        )}
+      </Shell>
+    );
+  }
+
+  // ---------- See a doctor first ----------
+  if (view === 'stop') {
+    const canBuild = cleared && nameMatches(agree.signedName, fullName);
+    return (
+      <Shell right="✕">
+        <div style={{ ...mono, marginTop: 36 }}>WE CAN&apos;T BUILD YOUR PLAN YET</div>
+        <h1 style={{ margin: '10px 0 0', fontFamily: fonts.display, fontWeight: 800, fontSize: '56px', lineHeight: 0.92, textTransform: 'uppercase' }}>See a doctor first</h1>
+        <div style={{ fontSize: 16, lineHeight: 1.45, marginTop: 14 }}>Based on your answers, please talk to a doctor before you start any training program.</div>
+        <div style={{ fontSize: 16, lineHeight: 1.45, marginTop: 12 }}>Once you have been cleared, confirm it below and we&apos;ll build your plan. Your setup is saved.</div>
+        <Label mt={26}>ALREADY CLEARED?</Label>
+        <CheckRow on={cleared} onToggle={() => setCleared((c) => !c)}>A doctor has cleared me to exercise and throw.</CheckRow>
+        <Label>TYPE YOUR FULL NAME TO CONFIRM</Label>
+        <Row>
+          <div style={{ flex: 1 }}><Field value={agree.signedName} onChange={(v) => setAgree((a) => ({ ...a, signedName: v }))} placeholder={fullName} /></div>
+          <div style={{ ...mono, alignSelf: 'center', fontSize: 11 }}>{todayLabel()}</div>
+        </Row>
+        <ErrorBox>{submitError}</ErrorBox>
+        <div style={{ marginTop: 'auto', paddingTop: 28, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <button type="button" disabled={busy || !canBuild} onClick={() => buildPlan(true)} style={{ ...primaryBtn(busy || !canBuild), width: '100%' }}>Build my plan</button>
+          <button type="button" onClick={logOut} style={{ ...backBtn, width: '100%' }}>Log out</button>
+          <div style={{ textAlign: 'center', fontSize: 13 }}>TRO is not medical advice.</div>
+        </div>
+      </Shell>
+    );
+  }
+
+  // ---------- Before your plan ----------
+  if (step === AGREE_STEP) {
+    const yn = (key) => (
+      <Row>
+        <Chip label="Yes" on={agree[key] === 'yes'} onClick={() => setAgree((a) => ({ ...a, [key]: 'yes' }))} />
+        <Chip label="No" on={agree[key] === 'no'} onClick={() => setAgree((a) => ({ ...a, [key]: 'no' }))} />
+      </Row>
+    );
+    return (
+      <Shell>
+        <Heading title="Before your plan" sub="A quick health check and our agreements. Then we build it." />
+        <Label mt={24}>HEALTH CHECK</Label>
+        <div style={{ fontSize: 16, lineHeight: 1.4, marginBottom: 10 }}>Do you have any pain or injury right now?</div>
+        {yn('healthPain')}
+        <div style={{ fontSize: 16, lineHeight: 1.4, margin: '18px 0 10px' }}>Has a doctor told you not to exercise or play sports?</div>
+        {yn('healthDoctorNo')}
+        <Label mt={26}>AGREEMENTS</Label>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <CheckRow on={agree.agreeTerms} onToggle={() => setAgree((a) => ({ ...a, agreeTerms: !a.agreeTerms }))}>I agree to the Terms of Use and Privacy Policy.</CheckRow>
+          <CheckRow on={agree.agreeNotMedical} onToggle={() => setAgree((a) => ({ ...a, agreeNotMedical: !a.agreeNotMedical }))}>I understand TRO is not medical advice and does not replace a doctor.</CheckRow>
+          <CheckRow on={agree.agreeWaiver} onToggle={() => setAgree((a) => ({ ...a, agreeWaiver: !a.agreeWaiver }))}>I accept the risks of throwing and release TRO from liability.</CheckRow>
+        </div>
+        <Label>TYPE YOUR FULL NAME TO SIGN</Label>
+        <Row>
+          <div style={{ flex: 1 }}><Field value={agree.signedName} onChange={(v) => setAgree((a) => ({ ...a, signedName: v }))} placeholder={fullName} /></div>
+          <div style={{ ...mono, alignSelf: 'center', fontSize: 11 }}>{todayLabel()}</div>
+        </Row>
+        <ErrorBox>{submitError}</ErrorBox>
+        <div style={{ marginTop: 'auto', paddingTop: 28 }}>
+          <Row gap={12}>
+            <button type="button" onClick={back} style={backBtn}>Back</button>
+            <button type="button" disabled={busy} onClick={submitAgree} style={{ ...primaryBtn(busy), flex: 1 }}>{busy ? 'Saving…' : 'Build my plan'}</button>
+          </Row>
+          <div style={{ textAlign: 'center', fontSize: 13, marginTop: 12 }}>You can read these again any time in Profile.</div>
+        </div>
+      </Shell>
+    );
+  }
+
+  // ---------- Steps 1 to 5 ----------
+  const [title, sub] = TITLES[step];
   return (
-    <div style={s.page}>
-      <div style={s.wrap}>
+    <Shell right={`STEP ${step} OF ${STEP_COUNT}`} progress={step}>
+      <Heading title={title} sub={sub} />
 
-        {/* Header */}
-        <div style={s.header}>
-          <div style={s.eyebrow}>TRO — Athlete Setup</div>
-          <div style={s.title}>LET'S BUILD YOUR PROGRAM</div>
-          <p style={s.subtitle}>
-            {resumed && step > 1
-              ? 'Welcome back. Pick up where you left off. Your earlier answers are saved.'
-              : 'A few quick choices so we can start your program in the right place. Your answers save as you go.'}
-          </p>
-          <div style={s.progressBar}>
-            <div style={{ ...s.progressFill, width: `${pct}%` }} />
-          </div>
-          <div style={s.progressLabels}>
-            <span style={s.progressText}>Step {step} of {STEP_COUNT}</span>
-            <span style={s.progressText}>{user?.email}</span>
-          </div>
-        </div>
+      {step === 1 && (
+        <>
+          <Label>FIRST NAME</Label>
+          <Row gap={12}>
+            <div style={{ flex: 1 }}><Field value={form.firstName} onChange={(v) => set('firstName', v)} placeholder="First" autoComplete="given-name" /></div>
+            <div style={{ flex: 1 }}><Field value={form.lastName} onChange={(v) => set('lastName', v)} placeholder="Last" autoComplete="family-name" /></div>
+          </Row>
+          <Label>BIRTHDAY</Label>
+          <Row>
+            <Select flex={1.6} value={form.birthMonth} onChange={(v) => set('birthMonth', v)}>
+              <option value="">Month</option>
+              {MONTHS.map((m, i) => <option key={m} value={String(i + 1)}>{m}</option>)}
+            </Select>
+            <Select flex={1} value={form.birthDay} onChange={(v) => set('birthDay', v)}>
+              <option value="">Day</option>
+              {Array.from({ length: 31 }, (_, i) => <option key={i + 1} value={String(i + 1)}>{i + 1}</option>)}
+            </Select>
+            <Select flex={1.2} value={form.birthYear} onChange={(v) => set('birthYear', v)}>
+              <option value="">Year</option>
+              {years.map((y) => <option key={y} value={String(y)}>{y}</option>)}
+            </Select>
+          </Row>
+          <Label>THROWING ARM</Label>
+          <Row>{ARM_OPTIONS.map((v) => <Chip key={v} label={v} size={17} on={form.arm === v} onClick={() => set('arm', v)} />)}</Row>
+          <Label>POSITION</Label>
+          <Grid items={POSITION_OPTIONS} per={3} render={(v) => <Chip key={v} label={v} on={form.position === v} onClick={() => set('position', v)} />} />
+          <Label>LEVEL</Label>
+          <Select value={form.level} onChange={(v) => set('level', v)}>
+            <option value="">Choose…</option>
+            {LEVEL_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}
+          </Select>
+        </>
+      )}
 
-        {/* Body: one group of questions at a time */}
-        <div style={{ ...s.body, borderBottom: 'none' }}>
-          {step === 1 && (
+      {step === 2 && (
+        <>
+          <Label>YOUR SEASON</Label>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {SEASON_OPTIONS.map((o) => (
+              <Row key={o.value}><Chip label={o.label} sub={o.sub} align="left" size={19} on={form.seasonStatus === o.value} onClick={() => set('seasonStatus', o.value)} /></Row>
+            ))}
+          </div>
+          {shutDown && (
             <>
-          <div style={s.section}>
-            <SL num="01" title="Who You Are" />
-
-            <div style={{ ...s.grid2, marginBottom: '20px' }}>
-              {[['firstName','First name'],['lastName','Last name']].map(([k,l]) => (
-                <div key={k}>
-                  <div style={s.fieldLabel}>{l} <Req /></div>
-                  <input type="text" value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} style={s.input} />
-                </div>
-              ))}
-            </div>
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Throwing arm <Req /></div>
-              <div style={s.grid2}>
-                {ARM_OPTIONS.map(v => <Radio key={v} name="arm" value={v} label={v} selected={form.arm===v} onSelect={setR} />)}
-              </div>
-            </div>
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Position <Req /></div>
-              <div style={s.grid3}>
-                {POSITION_OPTIONS.map(v => <Radio key={v} name="position" value={v} label={v} selected={form.position===v} onSelect={setR} />)}
-              </div>
-            </div>
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Level <Req /></div>
-              <div style={s.grid2}>
-                {LEVEL_OPTIONS.map(v => <Radio key={v} name="level" value={v} label={v} selected={form.level===v} onSelect={setR} />)}
-              </div>
-            </div>
-
-            <div style={{ ...s.qitem, marginBottom: 0 }}>
-              <div style={s.fieldLabel}>Please confirm <Req /></div>
-              <div style={{ display: 'grid', gap: '8px' }}>
-                <Check value="adult" label="I'm 18 or older" checked={form.adultConfirmed} onToggle={() => setR('adultConfirmed', !form.adultConfirmed)} />
-                <Check value="healthy" label="My arm is healthy and I'm cleared to throw" checked={form.healthyConfirmed} onToggle={() => setR('healthyConfirmed', !form.healthyConfirmed)} />
-              </div>
-            </div>
-          </div>
-
+              <Label>HOW LONG HAVE YOU BEEN SHUT DOWN?</Label>
+              <Grid items={SHUTDOWN_OPTIONS} per={3} render={(v) => <Chip key={v} label={v} on={form.shutdown === v} onClick={() => set('shutdown', v)} />} />
             </>
           )}
-          {step === 2 && (
+          {inSeason && (
             <>
-          <div style={s.section}>
-            <SL num="02" title="Where You Are Right Now" />
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Which one fits you today? <Req /></div>
-              <div style={{ display: 'grid', gap: '8px' }}>
-                {SEASON_OPTIONS.map(o => <Radio key={o.value} name="seasonStatus" value={o.value} label={o.label} selected={form.seasonStatus===o.value} onSelect={setR} />)}
-              </div>
-            </div>
-
-            {shutDown && (
-              <div style={s.qitem}>
-                <div style={s.fieldLabel}>How long since you last threw? <Req /></div>
-                <div style={s.hint}>Your program starts lighter the longer you have been off.</div>
-                <div style={s.grid3}>
-                  {SHUTDOWN_OPTIONS.map(v => <Radio key={v} name="shutdown" value={v} label={v} selected={form.shutdown===v} onSelect={setR} />)}
-                </div>
-              </div>
-            )}
-
-            {inSeason && (
-              <>
-                <div style={s.qitem}>
-                  <div style={s.fieldLabel}>When does your season end? <Req /></div>
-                  <div style={s.grid3}>
-                    {SEASON_END_OPTIONS.map(v => <Radio key={v} name="seasonEnd" value={v} label={v} selected={form.seasonEnd===v} onSelect={setR} />)}
-                  </div>
-                </div>
-                <div style={s.qitem}>
-                  <div style={s.fieldLabel}>How often do you play?</div>
-                  <div style={s.grid2}>
-                    {GAMES_PER_WEEK_OPTIONS.map(v => <Radio key={v} name="gamesPerWeek" value={v} label={v} selected={form.gamesPerWeek===v} onSelect={setR} />)}
-                  </div>
-                </div>
-              </>
-            )}
-
-            {form.seasonStatus && !inSeason && (
-              <div style={{ ...s.qitem, marginBottom: 0 }}>
-                <div style={s.fieldLabel}>When is your first game? <Req /></div>
-                <div style={s.hint}>We build backwards from this date.</div>
-                <input type="date" disabled={form.noSeason} value={form.gameDate} onChange={e => setForm(f => ({ ...f, gameDate: e.target.value }))} style={{ ...s.input, marginBottom: '8px', opacity: form.noSeason ? 0.4 : 1 }} />
-                <Check value="noSeason" label="No season. Training only" checked={form.noSeason} onToggle={() => setForm(f => ({ ...f, noSeason: !f.noSeason, gameDate: '' }))} />
-              </div>
-            )}
-          </div>
-
+              <Label>WHEN DOES YOUR SEASON END?</Label>
+              <Grid items={SEASON_END_OPTIONS} per={2} render={(v) => <Chip key={v} label={v} on={form.seasonEnd === v} onClick={() => set('seasonEnd', v)} />} />
+              <Label>HOW OFTEN DO YOU PLAY?</Label>
+              <Grid items={GAMES_PER_WEEK_OPTIONS} per={2} render={(v) => <Chip key={v} label={v} on={form.gamesPerWeek === v} onClick={() => set('gamesPerWeek', v)} />} />
             </>
           )}
-          {step === 3 && (
+          {form.seasonStatus && !inSeason && (
             <>
-          <div style={s.section}>
-            <SL num="03" title="Your Numbers" />
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Top velocity <Req /></div>
-              <div style={s.hint}>If you don't know it, say so. We won't guess. We'll start you at the beginning and build from how your arm responds.</div>
-              <Dropdown value={form.velocity} onChange={v => setR('velocity', v)}>
-                <option value="">Choose…</option>
-                <option value={UNKNOWN}>I don't know</option>
-                {velo.map(v => <option key={v} value={v}>{v}</option>)}
-              </Dropdown>
-            </div>
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Pulldown velocity</div>
-              <div style={s.hint}>Optional.</div>
-              <Dropdown value={form.pulldown} onChange={v => setR('pulldown', v)}>
-                <option value="">I don't know / haven't tested</option>
-                {pulldownChoices().map(v => <option key={v} value={v}>{v}</option>)}
-              </Dropdown>
-            </div>
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Longest long toss you've thrown <Req /></div>
-              <div style={s.hint}>Your best distance, even if it was a while ago.</div>
-              <Dropdown value={form.longTossMax} onChange={v => setForm(f => ({ ...f, longTossMax: v, longTossRecency: '' }))}>
-                <option value="">Choose…</option>
-                <option value={UNKNOWN}>I don't know</option>
-                <option value={CAGE_ONLY}>Cage only / no space to long toss</option>
-                {longTossChoices().map(d => <option key={d} value={String(d)}>{d} ft</option>)}
-              </Dropdown>
-            </div>
-
-            {hasLongToss && (
-              <div style={{ ...s.qitem, marginBottom: 0 }}>
-                <div style={s.fieldLabel}>When did you throw that? <Req /></div>
-                <div style={s.grid3}>
-                  {RECENCY_OPTIONS.map(v => <Radio key={v} name="longTossRecency" value={v} label={v} selected={form.longTossRecency===v} onSelect={setR} />)}
-                </div>
+              <Label>FIRST GAME</Label>
+              <input
+                type="date"
+                disabled={form.noSeason}
+                value={form.gameDate}
+                onChange={(e) => set('gameDate', e.target.value)}
+                style={{ ...boxBase, width: '100%', padding: '0 16px', fontSize: '19px', outline: 'none', opacity: form.noSeason ? 0.4 : 1, colorScheme: 'dark' }}
+              />
+              <div style={{ marginTop: 8 }}>
+                <Row><Chip label={NO_SEASON_LABEL} on={form.noSeason} onClick={() => setForm((f) => ({ ...f, noSeason: !f.noSeason, gameDate: '' }))} /></Row>
               </div>
-            )}
-          </div>
-
             </>
           )}
-          {step === 4 && (
+        </>
+      )}
+
+      {step === 3 && (
+        <>
+          <Label>TOP MOUND VELOCITY</Label>
+          <Row>
+            <Select value={form.velocity === UNKNOWN ? '' : form.velocity} onChange={(v) => set('velocity', v)}>
+              <option value="">Choose…</option>
+              {velocityChoices().map((v) => <option key={v} value={v}>{v}</option>)}
+            </Select>
+            <Chip label="Not sure" on={form.velocity === UNKNOWN} onClick={() => set('velocity', form.velocity === UNKNOWN ? '' : UNKNOWN)} />
+          </Row>
+          <Label>PULLDOWN VELOCITY (OPTIONAL)</Label>
+          <Select value={form.pulldown} onChange={(v) => set('pulldown', v)}>
+            <option value="">Choose…</option>
+            {pulldownChoices().map((v) => <option key={v} value={v}>{v}</option>)}
+          </Select>
+          <Label>LONGEST LONG TOSS DISTANCE</Label>
+          <Row>
+            <Select value={form.longTossMax === UNKNOWN ? '' : form.longTossMax} onChange={(v) => setForm((f) => ({ ...f, longTossMax: v, longTossRecency: '' }))}>
+              <option value="">Choose…</option>
+              {longTossChoices().map((d) => <option key={d} value={String(d)}>{d} ft</option>)}
+            </Select>
+            <Chip label="Not sure" on={form.longTossMax === UNKNOWN} onClick={() => setForm((f) => ({ ...f, longTossMax: f.longTossMax === UNKNOWN ? '' : UNKNOWN, longTossRecency: '' }))} />
+          </Row>
+          {hasLongToss && (
             <>
-          <div style={s.section}>
-            <SL num="04" title="Your Program" />
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Which days can you throw? <Req /></div>
-              <div style={s.hint}>Pick the days you can stick to, every week. We spread your harder and easier days across them so your arm gets rest in between. That is why we ask for the days, not just a number. You can change them later in your profile.</div>
-              <WeekdayPicker value={form.weekdays} onChange={(v) => setForm(f => ({ ...f, weekdays: v }))} />
-              {form.weekdays.length > 0 && <div style={{ ...s.hint, marginTop: '10px' }}>{weekdaysText(form.weekdays)}</div>}
-            </div>
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>How far is the mound you throw from?</div>
-              <div style={s.hint}>Younger players throw from 46 or 50 ft. The full field is 60 ft 6 in. Not sure? Leave it on 60 ft 6 in. You can change it later in your profile.</div>
-              <div style={s.grid2}>
-                {MOUND_OPTIONS.map(o => <Radio key={o.value} name="moundFt" value={o.value} label={o.label} selected={form.moundFt===o.value} onSelect={setR} />)}
+              <Label>WHEN DID YOU THROW IT?</Label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {RECENCY_OPTIONS.map((v) => <Row key={v}><Chip label={v} on={form.longTossRecency === v} onClick={() => set('longTossRecency', v)} /></Row>)}
               </div>
-            </div>
-
-            <div style={{ ...s.qitem, marginBottom: 0 }}>
-              <div style={s.fieldLabel}>Main goal <Req /></div>
-              <div style={{ display: 'grid', gap: '8px' }}>
-                {GOAL_OPTIONS.map(v => <Radio key={v} name="goal" value={v} label={v} selected={form.goal===v} onSelect={setR} />)}
-              </div>
-            </div>
-          </div>
-
             </>
           )}
-          {step === 5 && (
+        </>
+      )}
+
+      {step === 4 && (
+        <>
+          <Label>WHICH DAYS CAN YOU THROW?</Label>
+          <WeekdayPicker value={form.weekdays} onChange={(v) => set('weekdays', v)} />
+          <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 10 }}>Pick the days you can stick to every week. We spread your harder and easier days across them so your arm gets rest in between.</div>
+          {form.weekdays.length > 0 && (
             <>
-          <div style={s.section}>
-            <SL num="05" title="Optional" />
-            <div style={s.hint}>Skip any of these. They help us improve TRO.</div>
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Equipment you have regular access to</div>
-              <div style={s.grid2}>
-                {EQUIPMENT_OPTIONS.map(v => (
-                  <Check key={v} value={v} label={v} checked={form.equipment.includes(v)} onToggle={v => togArr('equipment', v)} />
-                ))}
-              </div>
-            </div>
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>Have you done a velocity program before?</div>
-              <div style={s.grid2}>
-                {VELO_PROG_OPTIONS.map(v => <Radio key={v} name="veloProg" value={v} label={v} selected={form.veloProg===v} onSelect={setR} />)}
-              </div>
-            </div>
-
-            <div style={s.qitem}>
-              <div style={s.fieldLabel}>How long have you lifted weights?</div>
-              <div style={s.grid2}>
-                {WEIGHT_AGE_OPTIONS.map(v => <Radio key={v} name="weightAge" value={v} label={v} selected={form.weightAge===v} onSelect={setR} />)}
-              </div>
-            </div>
-
-            <div style={{ ...s.qitem, marginBottom: 0 }}>
-              <div style={s.fieldLabel}>Anything else we should know?</div>
-              <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} style={s.textarea} />
-            </div>
-          </div>
-
+              <Label>YOUR WEEK</Label>
+              <div style={{ ...mono, fontSize: 14 }}>{form.weekdays.length} {form.weekdays.length === 1 ? 'DAY' : 'DAYS'} · {weekdaysText(form.weekdays).toUpperCase()}</div>
             </>
           )}
-        </div>
+          <Label>HOW FAR IS YOUR MOUND?</Label>
+          <Row gap={6}>
+            {MOUND_OPTIONS.map((o) => <Chip key={o.value} label={o.label} size={14} on={form.moundFt === o.value} onClick={() => set('moundFt', o.value)} />)}
+          </Row>
+          <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 10 }}>Younger players throw from 46 or 50 ft. The full field is 60 ft 6 in. Not sure? Leave it on 60 ft 6 in.</div>
+          <Label>YOUR GOAL</Label>
+          <Grid items={GOAL_CHOICES} per={2} render={(g) => <Chip key={g.value} label={g.label} sub={g.sub} align="left" size={17} on={form.goal === g.value} onClick={() => set('goal', g.value)} />} />
+        </>
+      )}
 
-        {/* Next / back */}
-        <div style={s.submitArea}>
-          <button type="button" onClick={next} disabled={busy} style={{ ...s.submitBtn, cursor: busy ? 'not-allowed' : 'pointer', opacity: busy ? 0.6 : 1 }}>
-            {busy ? 'Saving…' : step < STEP_COUNT ? 'Next' : 'Build My Program'}
-          </button>
-          {step > 1 && (
-            <button type="button" onClick={back} disabled={busy} style={{ display: 'block', width: '100%', marginTop: '10px', minHeight: '44px', background: 'none', border: 'none', color: '#888', fontSize: '14px', textDecoration: 'underline', cursor: 'pointer' }}>
-              Back
-            </button>
-          )}
-          <p style={s.submitNote}>
-            Your answers are saved as you go. You can leave and log back in to finish.{' '}
-            <button type="button" onClick={logOut} style={{ background: 'none', border: 'none', color: '#777', textDecoration: 'underline', cursor: 'pointer', fontSize: '11px', padding: 0 }}>Log out</button>
-          </p>
-          {submitError && <div role="alert" style={s.errorNote}>{submitError}</div>}
-        </div>
+      {step === 5 && (
+        <>
+          <Label>EQUIPMENT YOU HAVE</Label>
+          <Grid items={EQUIPMENT_OPTIONS} per={2} render={(v) => <Chip key={v} label={v} size={15} on={form.equipment.includes(v)} onClick={() => toggleEquip(v)} />} />
+          <Label>EVER DONE A STRUCTURED THROWING PROGRAM?</Label>
+          <Select value={form.veloProg} onChange={(v) => set('veloProg', v)}>
+            <option value="">Choose…</option>
+            {VELO_PROG_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}
+          </Select>
+          <Label>LIFTING EXPERIENCE</Label>
+          <Select value={form.weightAge} onChange={(v) => set('weightAge', v)}>
+            <option value="">Choose…</option>
+            {WEIGHT_AGE_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}
+          </Select>
+          <Label>ANYTHING ELSE</Label>
+          <textarea
+            value={form.notes}
+            onChange={(e) => set('notes', e.target.value)}
+            placeholder="Tell us anything we should know"
+            style={{ ...boxBase, width: '100%', minHeight: 96, padding: '14px 16px', fontSize: 17, outline: 'none', resize: 'vertical', colorScheme: 'dark' }}
+          />
+        </>
+      )}
 
+      <ErrorBox>{submitError}</ErrorBox>
+      <div style={{ marginTop: 'auto', paddingTop: 28 }}>
+        <Row gap={12}>
+          {step > 1 && <button type="button" onClick={back} style={backBtn}>Back</button>}
+          <button type="button" disabled={busy} onClick={next} style={{ ...primaryBtn(busy), flex: 1 }}>{busy ? 'Saving…' : 'Next'}</button>
+        </Row>
+        <div style={{ textAlign: 'center', fontSize: 13, marginTop: 12 }}>Your answers save as you go.</div>
       </div>
-    </div>
+    </Shell>
   );
 }

@@ -6,7 +6,7 @@ import { SLOT_COUNT_MAP } from '@/lib/planGenerator';
 import { setup, slot, playDay } from './helpers';
 
 const base = {
-  firstName: 'Jake', lastName: 'Smith', adultConfirmed: true, healthyConfirmed: true,
+  firstName: 'Jake', lastName: 'Smith', birthMonth: '3', birthDay: '14', birthYear: '2001',
   arm: 'Right', position: 'Pitcher', level: 'High school varsity',
   seasonStatus: 'shut_down', shutdown: '2 weeks', seasonEnd: '', gameDate: '2027-03-14', noSeason: false,
   velocity: '87 mph', pulldown: '', longTossMax: '220', longTossRecency: 'Last 4 weeks',
@@ -17,7 +17,7 @@ describe('intake validation', () => {
   it('a complete form has nothing missing', () => expect(missingFields(base)).toEqual([]));
   it('lists every required question when empty', () => {
     const keys = missingFields({}).map((m) => m.key);
-    expect(keys).toEqual(expect.arrayContaining(['firstName', 'adultConfirmed', 'healthyConfirmed', 'arm', 'seasonStatus', 'velocity', 'longTossMax', 'weekdays', 'goal']));
+    expect(keys).toEqual(expect.arrayContaining(['firstName', 'birthday', 'arm', 'seasonStatus', 'velocity', 'longTossMax', 'weekdays', 'goal']));
   });
   it('shut down asks for shutdown length; in season asks when the season ends instead', () => {
     expect(missingFields({ ...base, shutdown: '' }).map((m) => m.key)).toContain('shutdown');
@@ -145,11 +145,11 @@ describe('shut down a while: everyone starts light, however good they are', () =
   });
 });
 
-import { STEPS, STEP_COUNT, stepMissing, stepUpdate, resumeStep, profileToForm, EMPTY_FORM, missingFields as _mf } from '@/lib/intake';
+import { birthdayString, ageOn, isMinorBirthday, needsDoctor, agreeMissing, agreeUpdate, nameMatches, AGREE_STEP, STEPS, STEP_COUNT, stepMissing, stepUpdate, resumeStep, profileToForm, EMPTY_FORM, missingFields as _mf } from '@/lib/intake';
 
 describe('stepped intake', () => {
   const ok = {
-    ...EMPTY_FORM, firstName: 'Jake', lastName: 'Smith', adultConfirmed: true, healthyConfirmed: true, arm: 'Right', position: 'Pitcher', level: 'High school varsity',
+    ...EMPTY_FORM, firstName: 'Jake', lastName: 'Smith', birthMonth: '3', birthDay: '14', birthYear: '2001', arm: 'Right', position: 'Pitcher', level: 'High school varsity',
     seasonStatus: 'shut_down', shutdown: '2 weeks', noSeason: true, velocity: '87 mph', longTossMax: '220', longTossRecency: 'Last 4 weeks', weekdays: ['Mon', 'Tue', 'Thu', 'Fri'], goal: 'Build up arm — ramp-up from time off',
   };
 
@@ -187,8 +187,9 @@ describe('stepped intake', () => {
     expect(resumeStep(0)).toBe(1);
     expect(resumeStep(null)).toBe(1);
     expect(resumeStep(2)).toBe(3);
-    expect(resumeStep(5)).toBe(5);
-    expect(resumeStep(9)).toBe(5);
+    expect(resumeStep(4)).toBe(5);
+    expect(resumeStep(5)).toBe(6); // the health check and agreements come after step 5
+    expect(resumeStep(9)).toBe(6);
   });
 
   it('round trip: what was saved comes back as the same answers', () => {
@@ -248,5 +249,45 @@ describe('mound distance', () => {
     expect(moundFeet('47')).toBe(60.5);
     expect(moundLabel(60.5)).toBe('60 ft 6 in');
     expect(moundLabel(50)).toBe('50 ft');
+  });
+});
+
+
+describe('birthday and the health check', () => {
+  it('builds a real date from the three dropdowns and rejects impossible ones', () => {
+    expect(birthdayString({ birthMonth: '3', birthDay: '14', birthYear: '2001' })).toBe('2001-03-14');
+    expect(birthdayString({ birthMonth: '2', birthDay: '30', birthYear: '2001' })).toBeNull();
+    expect(birthdayString({ birthMonth: '', birthDay: '14', birthYear: '2001' })).toBeNull();
+  });
+
+  it('works out age and flags under 18 on the exact birthday', () => {
+    const day = new Date(2026, 11, 18);
+    expect(ageOn('2008-12-18', day)).toBe(18);
+    expect(ageOn('2008-12-19', day)).toBe(17);
+    expect(isMinorBirthday('2008-12-19', day)).toBe(true);
+    expect(isMinorBirthday('2008-12-18', day)).toBe(false);
+  });
+
+  it('a yes to pain or to a doctor saying no means see a doctor first', () => {
+    expect(needsDoctor({ healthPain: 'yes', healthDoctorNo: 'no' })).toBe(true);
+    expect(needsDoctor({ healthPain: 'no', healthDoctorNo: 'yes' })).toBe(true);
+    expect(needsDoctor({ healthPain: 'no', healthDoctorNo: 'no' })).toBe(false);
+  });
+
+  it('every agreement and the typed name are required; the name must match step 1', () => {
+    const ok = { healthPain: 'no', healthDoctorNo: 'no', agreeTerms: true, agreeNotMedical: true, agreeWaiver: true, signedName: ' jake  SMITH ' };
+    expect(agreeMissing(ok, 'Jake Smith')).toEqual([]);
+    expect(agreeMissing({ ...ok, signedName: 'Jake' }, 'Jake Smith')).toHaveLength(1);
+    expect(agreeMissing({ ...ok, agreeWaiver: false, healthPain: '' }, 'Jake Smith')).toHaveLength(2);
+    expect(nameMatches('', '')).toBe(false);
+  });
+
+  it('saves the answers, the signature and step 6; a doctor-cleared athlete counts as healthy', () => {
+    const ok = { healthPain: 'no', healthDoctorNo: 'no', agreeTerms: true, agreeNotMedical: true, agreeWaiver: true, signedName: 'Jake  Smith' };
+    const row = agreeUpdate(ok, 'Jake Smith', false, new Date('2026-12-18T12:00:00Z'));
+    expect(row).toMatchObject({ health_pain: false, health_doctor_no: false, healthy_confirmed: true, signed_name: 'Jake Smith', intake_step: AGREE_STEP });
+    const flagged = agreeUpdate({ ...ok, healthPain: 'yes' }, 'Jake Smith', false);
+    expect(flagged.healthy_confirmed).toBe(false);
+    expect(agreeUpdate({ ...ok, healthPain: 'yes' }, 'Jake Smith', true).healthy_confirmed).toBe(true);
   });
 });

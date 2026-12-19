@@ -20,7 +20,7 @@ export async function POST() {
   // feeds the algorithm.
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('days_per_week, velocity, pulldown, program_ready, intake_step')
+    .select('days_per_week, velocity, pulldown, program_ready, intake_step, adult_confirmed, healthy_confirmed, agreed_at')
     .eq('id', user.id)
     .single();
 
@@ -37,6 +37,12 @@ export async function POST() {
   // The plan is built from the setup answers, so steps 1-4 must be saved first.
   if ((profile.intake_step ?? 0) < REQUIRED_STEPS || !profile.days_per_week) {
     return NextResponse.json({ error: 'Finish the setup questions first.' }, { status: 409 });
+  }
+
+  // The health check and agreements must be done, and the athlete must be an
+  // adult who is healthy or cleared by a doctor. The server checks this itself.
+  if (!profile.agreed_at || !profile.adult_confirmed || !profile.healthy_confirmed) {
+    return NextResponse.json({ error: 'Finish the health check and agreements first.' }, { status: 409 });
   }
 
   try {
