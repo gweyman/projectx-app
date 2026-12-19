@@ -94,7 +94,7 @@ export default function DashboardPage() {
     }
   }
 
-  const canSkip = !rest && today.status === 'confirmed' && today.day_type !== 'game';
+  const canSkip = !rest && today.status === 'confirmed' && today.day_type !== 'game' && adjusted?.reason !== 'pain_see_doctor';
   const dayKey = `${today.id}:${new Date().toDateString()}`;
   const missed = isMissedLog(today) && snoozed !== dayKey;
   const missedDate = slotDate(today, 0);
@@ -103,17 +103,94 @@ export default function DashboardPage() {
     setSnoozed(dayKey);
   }
 
+  const days = daysForSlot(profile, today.slot_number);
+  const todayName = dayLabel(today.day_type, today.slot_number, days, today.hybrid_role);
+  const nextThrow = slots.slice(1).find((x) => x.day_type !== 'off');
+  const nextDate = nextThrow ? slotDate(nextThrow, slots.indexOf(nextThrow)) : null;
+  const nextLine = nextThrow ? `${WEEKDAY_SHORT[nextDate.getDay()]} ${nextDate.getDate()} · ${dayLabel(nextThrow.day_type, nextThrow.slot_number, daysForSlot(profile, nextThrow.slot_number), nextThrow.hybrid_role)}` : null;
+  const phaseText = phaseLabel(profile.phase, profile.week_in_phase).toUpperCase();
+  const stopped = adjusted?.reason === 'pain_see_doctor';
+  const skipped = today.status === 'skipped_unavailable';
+  const isDeload = today.day_type === 'deload';
+  const isGame = today.day_type === 'game';
+  const done = today.status === 'completed';
+  const first = daysThrown === 0 && !checked;
+  const heroBox = { backgroundColor: colors.blue, borderRadius: '4px', color: colors.white, padding: '22px 20px 24px', display: 'flex', flexDirection: 'column', gap: '22px' };
+  const bigName = (t) => <h1 style={{ ...display('clamp(48px, 20vw, 84px)'), lineHeight: 0.88 }}>{t}</h1>;
+  const kicker = (t) => <div style={label}>{t}</div>;
+  const outlineLink = { ...btnDark(false), border: `2px solid ${colors.white}` };
+  let hero;
+  if (stopped) {
+    hero = (
+      <div style={heroBox}>
+        {kicker('PAIN FLAGGED TWICE')}
+        {bigName('Stop throwing')}
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '22px', letterSpacing: '0.04em' }}>SEE A DOCTOR BEFORE YOU THROW</div>
+        <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.5 }}>You&apos;ve reported pain two sessions in a row. Please stop throwing and see a doctor or other qualified medical professional before you throw again.</p>
+        <Link href="/cleared" style={outlineLink}>I&apos;m cleared to throw</Link>
+      </div>
+    );
+  } else if (isGame) {
+    hero = (
+      <div style={heroBox}>
+        {kicker(phaseText)}
+        {bigName('Game day')}
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '22px', letterSpacing: '0.04em' }}>THE GAME IS YOUR SESSION</div>
+        <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.5 }}>Warm up like you always do. No extra throwing today. After the game, tell us how it went.</p>
+        <Link href="/report" style={outlineLink}>Log my game</Link>
+      </div>
+    );
+  } else if (rest) {
+    hero = (
+      <div style={heroBox}>
+        {kicker(skipped ? phaseText : phaseText)}
+        {bigName(skipped ? 'Skipped today' : 'Rest day')}
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '22px', letterSpacing: '0.04em' }}>{skipped ? `${todayName.toUpperCase()} · MARKED SKIPPED` : 'NO THROWING TODAY'}</div>
+        <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.5 }}>
+          {skipped ? 'No problem. Your next throwing day will be a little lighter to ease you back in.' : adjusted?.message ?? 'No throwing today. Recovery is part of the program.'}
+        </p>
+        {nextLine && (<div><div style={label}>NEXT THROW</div><div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '24px', marginTop: '4px', textTransform: 'uppercase' }}>{nextLine}</div></div>)}
+        <button type="button" disabled={busy} onClick={acknowledgeRest} style={{ ...btnDark(busy), border: `2px solid ${colors.white}` }}>
+          {busy ? 'Saving…' : today.status === 'confirmed' ? 'Mark rest day done' : 'Continue to next session'}
+        </button>
+      </div>
+    );
+  } else {
+    hero = (
+      <div style={heroBox}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {kicker(isDeload ? `DELOAD WEEK · DAY ${((today.slot_number - 1) % 7) + 1} OF 7` : phaseText)}
+          {bigName(todayName)}
+          <div style={{ width: '89px', height: '5px', backgroundColor: isDeload ? colors.deload : colors.amber }} />
+          {isDeload && <div style={label}>LIGHTER WEEK TO LET THE ARM SETTLE</div>}
+        </div>
+        <Workout session={today} moundFt={profile?.mound_distance_ft ?? null} />
+        {first && (
+          <div><div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '22px', letterSpacing: '0.04em' }}>WELCOME, {String(profile.first_name ?? '').toUpperCase()}</div>
+            <p style={{ margin: '6px 0 0', fontSize: '15px', lineHeight: 1.5 }}>This is your first session, so keep it easy. Check in on how your arm feels, throw, then log it. Your plan builds from there.</p></div>
+        )}
+        {adjusted?.message && !stopped && <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5, color: colors.amber }}>{adjusted.message}</p>}
+        {done ? (
+          <Link href={`/review?id=${today.id}`} style={outlineLink}>Review my session</Link>
+        ) : (
+          <Link href="/session" style={outlineLink}>{checked ? 'Continue session' : 'Start session'}</Link>
+        )}
+        {isDeload && <Link href="/deload" style={{ color: colors.white, fontSize: '15px', textDecoration: 'underline' }}>Why a deload week?</Link>}
+      </div>
+    );
+  }
+
   return (
     <AppFrame phaseLabel={phaseLabel(profile.phase, profile.week_in_phase)}>
       {missed && (
         <div role="dialog" aria-modal="true" aria-label="Did you throw?" style={{ position: 'fixed', inset: 0, zIndex: 50, backgroundColor: 'rgba(0,0,0,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
           <div style={{ ...box, width: '100%', maxWidth: '400px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div style={label}>{WEEKDAY_SHORT[missedDate.getDay()]} {MONTHS[missedDate.getMonth()]} {missedDate.getDate()}</div>
-            <h2 style={{ ...display('40px'), margin: 0 }}>Did you throw?</h2>
+            <h2 style={{ ...display('40px'), margin: 0 }}>Did you throw yesterday?</h2>
             <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.5 }}>
               We never got your log for {dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number), today.hybrid_role)}. Tell us what happened and we&apos;ll set up your next session.
             </p>
-            <button type="button" disabled={busy} onClick={() => router.push('/report?late=1')} style={btnDark(busy)}>Yes, I threw. Log it</button>
+            <button type="button" disabled={busy} onClick={() => router.push('/report?late=1')} style={btnDark(busy)}>Yes, log it</button>
             <button type="button" disabled={busy} onClick={skipToday} style={btnDark(busy)}>{busy ? 'Saving…' : "No, I didn't throw"}</button>
             <button type="button" disabled={busy} onClick={snooze} style={{ background: 'none', border: 'none', color: colors.onBlueMuted, fontSize: '14px', textDecoration: 'underline', cursor: 'pointer', minHeight: '44px', padding: 0 }}>
               Not yet, I&apos;ll throw it today
@@ -122,33 +199,7 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
-      {rest ? (
-        <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '26px' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div style={label}>{todayLine}</div>
-            <h1 style={display('84px')}>Rest day</h1>
-          </div>
-          <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.5 }}>
-            {adjusted?.message ?? 'No throwing today. Recovery is part of the program.'}
-          </p>
-          <button type="button" disabled={busy} onClick={acknowledgeRest} style={btnDark(busy)}>
-            {busy ? 'Saving…' : today.status === 'confirmed' ? 'Mark rest day done' : 'Continue to next session'}
-          </button>
-        </div>
-      ) : (
-        <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: '28px' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div style={label}>{phaseLabel(profile.phase, profile.week_in_phase).toUpperCase()}</div>
-            <h1 style={{ ...display('clamp(48px, 20vw, 84px)'), lineHeight: 0.88 }}>
-              {dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number), today.hybrid_role)}
-            </h1>
-            <div style={{ width: '89px', height: '5px', backgroundColor: colors.amber }} />
-          </div>
-          <Workout session={today} moundFt={profile?.mound_distance_ft ?? null} />
-          {adjusted?.message && <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5, color: colors.amber }}>{adjusted.message}</p>}
-          <Link href="/session" style={{ ...btnDark(false), border: `2px solid ${colors.white}` }}>{checked ? 'Continue session' : 'Start session'}</Link>
-        </div>
-      )}
+      {hero}
 
       {canSkip && !askSkip && (
             <button type="button" onClick={() => setAskSkip(true)} style={{ ...btnOutline, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '13px', fontSize: '21px', minHeight: '55px' }}>
@@ -158,7 +209,7 @@ export default function DashboardPage() {
       {canSkip && askSkip && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', border: `1px solid ${colors.edge}`, borderRadius: '4px', padding: '16px' }}>
               <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5 }}>
-                Skip today? It won&apos;t count against you. Your next session will be trimmed a little to ease you back in.
+                Today's session will be marked skipped. Your next throwing day will be a little lighter.
               </p>
               <button type="button" disabled={busy} onClick={skipToday} style={btnDark(busy)}>
                 {busy ? 'Saving…' : 'Yes, skip today'}
@@ -169,7 +220,7 @@ export default function DashboardPage() {
                 onClick={() => setAskSkip(false)}
                 style={{ background: 'none', border: 'none', color: colors.white, fontSize: '14px', textDecoration: 'underline', cursor: 'pointer', minHeight: '44px', padding: 0 }}
               >
-                Never mind
+                Keep today&apos;s session
               </button>
             </div>
       )}

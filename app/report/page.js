@@ -183,6 +183,22 @@ export default function ReportPage() {
     );
   }
 
+  // ---- Log not saved: the answers stay on screen, so Try again resends them. ----
+  if (submitError && !saving) {
+    return (
+      <Flow>
+        <div style={mono}>LOG NOT SAVED</div>
+        <h1 style={bigTitle(52)}>Couldn&apos;t save<br />your log</h1>
+        <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>Your numbers are still here on this screen. Try again, and if it keeps failing, check your connection.</p>
+        <p style={{ margin: 0, fontSize: 13, color: colors.muted }}>{submitError}</p>
+        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <button type="button" onClick={submit} style={redBtn(false)}>Try again</button>
+          <Link href="/dashboard" style={whiteBtn}>Back to home</Link>
+        </div>
+      </Flow>
+    );
+  }
+
   // ---- Log 1 ----
   if (step === 1) {
     return (

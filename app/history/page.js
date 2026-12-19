@@ -63,6 +63,7 @@ export default function HistoryPage() {
         {stat('TOTAL THROWS', totalThrows)}
         {stat('TOP VELO', top ?? '—')}
       </div>
+      <Link href="/progress" style={{ ...label, color: colors.white, textDecoration: 'underline' }}>SEE PROGRESS ›</Link>
       {error && <p style={{ margin: 0, fontSize: 14, color: colors.error }}>Couldn&apos;t load all of your history: {error}</p>}
 
       {weeks.length === 0 ? (

@@ -165,6 +165,11 @@ export default function ProfilePage() {
         <NavRow name="HELP + FEEDBACK" value="Questions, bugs" href="/help" />
       </Section>
 
+      <Section title="ACCOUNT ACTIONS">
+        <NavRow name="LOG OUT" value="" onClick={async () => { await createClient().auth.signOut(); router.push('/login'); router.refresh(); }} />
+        <NavRow name="DELETE ACCOUNT" value="" href="/delete" />
+      </Section>
+
       {msg && <div role="status" style={{ fontSize: 14, color: /^Saved/.test(msg) ? colors.tan : colors.error }}>{msg}</div>}
       <button type="button" disabled={busy} onClick={save} style={{ height: 55, border: 'none', borderRadius: 4, backgroundColor: colors.blue, color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: 26, letterSpacing: '0.08em', opacity: busy ? 0.6 : 1, cursor: 'pointer' }}>{busy ? 'SAVING…' : 'SAVE'}</button>
     </AppFrame>
