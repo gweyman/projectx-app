@@ -5,21 +5,20 @@ import { runMarkUnavailable } from '@/lib/sessionReport';
 const skip = (db, t) => runMarkUnavailable(db, 'u1', { sessionId: current(t).id });
 
 describe('"I can\'t throw today"', () => {
-  it('skips the slot, shifts the week, and makes the day up next slot, trimmed by 8%', async () => {
-    const { tables: t, db } = await setup();
+  it('skips the slot; Hybrid A takes the place of the next Light Catch day, the rest of the week stays', async () => {
+    const { tables: t, db } = await setup(); // 4-day: A, LC, off, LC, B, off, off
     const first = { ...current(t) };
     await skip(db, t);
     expect(slot(t, 1).status).toBe('skipped_unavailable');
     expect(t.profiles[0].current_slot_number).toBe(2);
     const now = current(t);
-    expect(now.day_type).toBe(first.day_type);
-    expect(now.hybrid_role).toBe(first.hybrid_role);
+    expect(now.day_type).toBe('moderate');
+    expect(now.hybrid_role).toBe('A');
     expect(now.target_throw_count).toBe(Math.max(5, Math.round(first.target_throw_count * 0.92)));
     expect(now.target_throw_count_min).toBeLessThanOrEqual(now.target_throw_count);
     expect(now.target_velocity).toBe(first.target_velocity);
     expect(now.soreness_adjustment.message).toMatch(/missed your last scheduled slot/i);
-    // the rest of the week moves back one slot: A, LC, off, LC, B, off, off -> skipped, A, LC, off, LC, B, off, off
-    expect([2, 3, 4, 5, 6, 7, 8].map((n) => slot(t, n).day_type)).toEqual(['moderate', 'light_catch', 'off', 'light_catch', 'moderate', 'off', 'off']);
+    expect([3, 4, 5, 6, 7].map((n) => slot(t, n).day_type)).toEqual(['off', 'light_catch', 'moderate', 'off', 'off']);
   });
 
   it('only a skipped Hybrid day shifts the week: a skipped Light Catch just moves on', async () => {
@@ -52,8 +51,8 @@ describe('"I can\'t throw today"', () => {
     const { tables: t, db } = await setup();
     await skip(db, t);
     expect(slot(t, 2).soreness_adjustment?.reason).toBe('unavailable_reduction');
-    expect(slot(t, 3).day_type).toBe('light_catch');
-    expect(slot(t, 3).soreness_adjustment).toBeFalsy();
+    expect(slot(t, 4).day_type).toBe('light_catch');
+    expect(slot(t, 4).soreness_adjustment).toBeFalsy();
   });
 
   it('the trim survives the arm check', async () => {
@@ -75,24 +74,23 @@ describe('"I can\'t throw today"', () => {
 
   it('a trimmed day does not pull the next target down', async () => {
     const { tables: t, db } = await setup();
-    const planned = { ...current(t) }; // Hybrid A, trimmed when made up after the skip
+    const planned = { ...current(t) }; // Hybrid A, made up (trimmed) on slot 2
     await skip(db, t);
-    while (current(t).slot_number < 9) await playDay(t, db);
+    while (current(t).slot_number < 8) await playDay(t, db);
     const later = current(t);
-    expect(later.day_type).toBe(planned.day_type);
-    expect(later.target_throw_count).toBe(planned.target_throw_count);
+    expect(later.day_type).toBe('moderate');
+    expect(later.hybrid_role).toBe('A');
+    expect(later.target_throw_count).toBeGreaterThanOrEqual(planned.target_throw_count);
   });
 
-  it('a skipped day is made up on the very next slot, even when a rest day was next', async () => {
+  it('a skipped Hybrid B takes the next Light Catch day that is not right after a heavy day', async () => {
     const { tables: t, db } = await setup(); // 4-day: A, LC, off, LC, B, off, off
     for (let i = 0; i < 4; i++) await playDay(t, db);
     expect(current(t).slot_number).toBe(5);
     await skip(db, t); // Hybrid B skipped
-    const wk = current(t);
-    expect(wk.slot_number).toBe(6);
-    expect(wk.hybrid_role).toBe('B');
-    expect(wk.soreness_adjustment?.reason).toBe('unavailable_reduction');
-    expect([7, 8, 9, 10].map((n) => slot(t, n).day_type)).toEqual(['off', 'off', 'moderate', 'light_catch']);
+    const target = [6, 7, 8, 9, 10, 11, 12].map((n) => slot(t, n)).find((r) => r && r.hybrid_role === 'B' && r.slot_number < 12);
+    expect(target?.day_type).toBe('moderate');
+    expect(target.slot_number).toBe(9);
   });
 
   it('a skipped Long Toss comes back at the same target, not a harder one', async () => {
