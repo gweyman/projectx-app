@@ -107,7 +107,7 @@ export default function ProfilePage() {
   const seg = (opts, val, on) => (
     <div style={{ display: 'flex', gap: 8 }}>
       {opts.map((o) => (
-        <button key={o} type="button" aria-pressed={val === o} onClick={() => on(o)} style={{ flex: 1, height: 48, borderRadius: 3, border: `1px solid ${val === o ? colors.blue : colors.edge}`, backgroundColor: val === o ? colors.blue : 'transparent', color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: 20, cursor: 'pointer' }}>{o}</button>
+        <button key={o} type="button" aria-pressed={val === o} onClick={() => on(val === o ? '' : o)} style={{ flex: 1, height: 48, borderRadius: 3, border: `1px solid ${val === o ? colors.blue : colors.edge}`, backgroundColor: val === o ? colors.blue : 'transparent', color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: 20, cursor: 'pointer' }}>{o}</button>
       ))}
     </div>
   );

@@ -34,7 +34,7 @@ function YesNo({ value, onChange }) {
   return (
     <div style={{ display: 'flex', gap: 8 }}>
       {[['yes', 'YES'], ['no', 'NO']].map(([v, l]) => (
-        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} style={{ flex: 1, height: 48, borderRadius: 3, border: `1px solid ${value === v ? colors.blue : colors.edge}`, backgroundColor: value === v ? colors.blue : 'transparent', color: colors.white, fontFamily: fonts.mono, fontWeight: 600, fontSize: 13, letterSpacing: '0.08em', cursor: 'pointer' }}>{l}</button>
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(value === v ? '' : v)} style={{ flex: 1, height: 48, borderRadius: 3, border: `1px solid ${value === v ? colors.blue : colors.edge}`, backgroundColor: value === v ? colors.blue : 'transparent', color: colors.white, fontFamily: fonts.mono, fontWeight: 600, fontSize: 13, letterSpacing: '0.08em', cursor: 'pointer' }}>{l}</button>
       ))}
     </div>
   );
@@ -87,8 +87,18 @@ export default function ReportPage() {
   const tDist = today.target_distance != null ? Number(today.target_distance) : null;
   const tVelo = today.target_velocity != null ? Number(today.target_velocity) : null;
   const count = f.count ?? tCount ?? 0;
-  const dist = f.hitDist === 'yes' ? tDist : f.dist ?? tDist;
-  const velo = f.hitVelo === 'yes' ? tVelo : f.velo ?? tVelo;
+  // Distance is the main target. Velocity only counts when the athlete has a radar gun
+  // (it unlocks that section), or when velocity is the only target on the day. They only
+  // have to hit one of the two.
+  const hasRadar = Array.isArray(profile?.equipment) && profile.equipment.includes('Radar gun');
+  const showDist = tDist != null;
+  const showVelo = tVelo != null && (hasRadar || !showDist);
+  const dist = f.hitDist === 'yes' ? tDist : f.hitDist === 'no' ? (f.dist ?? tDist) : null;
+  const velo = f.hitVelo === 'yes' ? tVelo : f.hitVelo === 'no' ? (f.velo ?? tVelo) : null;
+  const distAnswered = !showDist || !!f.hitDist;
+  const veloAnswered = !showVelo || !!f.hitVelo;
+  // With both showing, one answer is enough; otherwise the one that shows must be answered.
+  const log1Ready = showDist && showVelo ? !!(f.hitDist || f.hitVelo) : distAnswered && veloAnswered;
   const name = dayLabel(today.day_type, today.slot_number, daysForSlot(profile, today.slot_number), today.hybrid_role);
 
   async function submit() {
@@ -98,8 +108,8 @@ export default function ReportPage() {
       const res = await postJson('/api/session/report', {
         sessionId: today.id,
         lateLog: lateOk,
-        actualVelocity: tVelo != null ? velo : '',
-        actualDistance: tDist != null ? dist : '',
+        actualVelocity: showVelo && velo != null ? velo : '',
+        actualDistance: showDist && dist != null ? dist : '',
         throwCount: count,
         soreness: f.soreness,
         rpe: f.rpe,
@@ -178,8 +188,8 @@ export default function ReportPage() {
         </p>
         <div>
           <Stat name="THROWS" value={count} unit="" target={tCount != null ? `${tCount}+` : null} ok={tCount != null ? count >= tCount : null} />
-          {tDist != null && <Stat name="DISTANCE" value={dist} unit="FT" target={String(tDist)} ok={dist >= tDist} />}
-          {tVelo != null && <Stat name="VELOCITY" value={velo} unit="MPH" target={String(tVelo)} ok={velo >= tVelo} />}
+          {showDist && dist != null && <Stat name="DISTANCE" value={dist} unit="FT" target={String(tDist)} ok={dist >= tDist} />}
+          {showVelo && velo != null && <Stat name="VELOCITY" value={velo} unit="MPH" target={String(tVelo)} ok={velo >= tVelo} />}
           {effort}
         </div>
         {nextName && (
@@ -223,24 +233,31 @@ export default function ReportPage() {
           <div style={{ ...mono, fontSize: 10, color: colors.muted, margin: '4px 0 10px' }}>{tCount != null ? `TARGET ${tCount}+` : ''}</div>
           <Stepper value={count} onChange={(n) => set('count', n)} />
         </div>
-        {tDist != null && (
+        {showDist && (
           <div>
             <div style={mono}>DID YOU HIT YOUR DISTANCE?</div>
             <div style={{ ...mono, fontSize: 10, color: colors.muted, margin: '4px 0 10px' }}>TARGET {tDist} FT</div>
-            <YesNo value={f.hitDist} onChange={(v) => set('hitDist', v)} />
+            <YesNo value={f.hitDist} onChange={(v) => setF((x) => ({ ...x, hitDist: v, dist: v === 'no' ? Math.max(0, tDist - 5) : null }))} />
             {f.hitDist === 'no' && <div style={{ marginTop: 12 }}><Stepper value={f.dist ?? tDist} onChange={(n) => set('dist', n)} step={5} /></div>}
           </div>
         )}
-        {tVelo != null && (
+        {showVelo && (
           <div>
-            <div style={mono}>DID YOU HIT YOUR VELOCITY?</div>
+            <div style={mono}>{showDist ? 'RADAR GUN: DID YOU HIT YOUR VELOCITY?' : 'DID YOU HIT YOUR VELOCITY?'}</div>
             <div style={{ ...mono, fontSize: 10, color: colors.muted, margin: '4px 0 10px' }}>TARGET {tVelo} MPH</div>
-            <YesNo value={f.hitVelo} onChange={(v) => set('hitVelo', v)} />
+            <YesNo value={f.hitVelo} onChange={(v) => setF((x) => ({ ...x, hitVelo: v, velo: v === 'no' ? Math.max(0, tVelo - 1) : null }))} />
             {f.hitVelo === 'no' && <div style={{ marginTop: 12 }}><Stepper value={f.velo ?? tVelo} onChange={(n) => set('velo', n)} /></div>}
           </div>
         )}
+        {showDist && (
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.45, color: colors.muted }}>
+            {showVelo
+              ? 'Distance is your main target. You only need to hit one of the two, so if you can’t get the full distance because of space, your radar gun velocity counts instead.'
+              : 'Distance is your main target. Add a radar gun in Profile, Gear, and a velocity target unlocks here too.'}
+          </p>
+        )}
         <div style={{ marginTop: 'auto' }}>
-          <button type="button" disabled={(tDist != null && !f.hitDist) || (tVelo != null && !f.hitVelo)} onClick={() => setStep(2)} style={redBtn((tDist != null && !f.hitDist) || (tVelo != null && !f.hitVelo))}>Next</button>
+          <button type="button" disabled={!log1Ready} onClick={() => setStep(2)} style={redBtn(!log1Ready)}>Next</button>
         </div>
       </Flow>
     );
@@ -280,7 +297,7 @@ export default function ReportPage() {
 
   // ---- Log 3 ----
   const opt = (v, l) => (
-    <button key={v} type="button" aria-pressed={f.pain === v} onClick={() => set('pain', v)} style={{ width: '100%', minHeight: 56, padding: '0 16px', borderRadius: 3, border: `1px solid ${f.pain === v ? colors.blue : colors.edge}`, backgroundColor: f.pain === v ? colors.blue : 'transparent', color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: 20, letterSpacing: '0.06em', textAlign: 'left', cursor: 'pointer' }}>{l}</button>
+    <button key={v} type="button" aria-pressed={f.pain === v} onClick={() => set('pain', f.pain === v ? '' : v)} style={{ width: '100%', minHeight: 56, padding: '0 16px', borderRadius: 3, border: `1px solid ${f.pain === v ? colors.blue : colors.edge}`, backgroundColor: f.pain === v ? colors.blue : 'transparent', color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: 20, letterSpacing: '0.06em', textAlign: 'left', cursor: 'pointer' }}>{l}</button>
   );
   return (
     <Flow>

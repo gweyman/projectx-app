@@ -415,8 +415,8 @@ export default function OnboardingPage() {
   if (step === AGREE_STEP) {
     const yn = (key) => (
       <Row>
-        <Chip label="Yes" on={agree[key] === 'yes'} onClick={() => setAgree((a) => ({ ...a, [key]: 'yes' }))} />
-        <Chip label="No" on={agree[key] === 'no'} onClick={() => setAgree((a) => ({ ...a, [key]: 'no' }))} />
+        <Chip label="Yes" on={agree[key] === 'yes'} onClick={() => setAgree((a) => ({ ...a, [key]: a[key] === 'yes' ? '' : 'yes' }))} />
+        <Chip label="No" on={agree[key] === 'no'} onClick={() => setAgree((a) => ({ ...a, [key]: a[key] === 'no' ? '' : 'no' }))} />
       </Row>
     );
     return (
@@ -479,9 +479,9 @@ export default function OnboardingPage() {
             </Select>
           </Row>
           <Label>THROWING ARM</Label>
-          <Row>{ARM_OPTIONS.map((v) => <Chip key={v} label={v} size={17} on={form.arm === v} onClick={() => set('arm', v)} />)}</Row>
+          <Row>{ARM_OPTIONS.map((v) => <Chip key={v} label={v} size={17} on={form.arm === v} onClick={() => set('arm', form.arm === v ? '' : v)} />)}</Row>
           <Label>POSITION</Label>
-          <Grid items={POSITION_OPTIONS} per={3} render={(v) => <Chip key={v} label={v} on={form.position === v} onClick={() => set('position', v)} />} />
+          <Grid items={POSITION_OPTIONS} per={3} render={(v) => <Chip key={v} label={v} on={form.position === v} onClick={() => set('position', form.position === v ? '' : v)} />} />
           <Label>LEVEL</Label>
           <Select value={form.level} onChange={(v) => set('level', v)}>
             <option value="">Choose…</option>
@@ -495,21 +495,21 @@ export default function OnboardingPage() {
           <Label>YOUR SEASON</Label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {SEASON_OPTIONS.map((o) => (
-              <Row key={o.value}><Chip label={o.label} sub={o.sub} align="left" size={19} on={form.seasonStatus === o.value} onClick={() => set('seasonStatus', o.value)} /></Row>
+              <Row key={o.value}><Chip label={o.label} sub={o.sub} align="left" size={19} on={form.seasonStatus === o.value} onClick={() => set('seasonStatus', form.seasonStatus === o.value ? '' : o.value)} /></Row>
             ))}
           </div>
           {shutDown && (
             <>
               <Label>HOW LONG HAVE YOU BEEN SHUT DOWN?</Label>
-              <Grid items={SHUTDOWN_OPTIONS} per={3} render={(v) => <Chip key={v} label={v} on={form.shutdown === v} onClick={() => set('shutdown', v)} />} />
+              <Grid items={SHUTDOWN_OPTIONS} per={3} render={(v) => <Chip key={v} label={v} on={form.shutdown === v} onClick={() => set('shutdown', form.shutdown === v ? '' : v)} />} />
             </>
           )}
           {inSeason && (
             <>
               <Label>WHEN DOES YOUR SEASON END?</Label>
-              <Grid items={SEASON_END_OPTIONS} per={2} render={(v) => <Chip key={v} label={v} on={form.seasonEnd === v} onClick={() => set('seasonEnd', v)} />} />
+              <Grid items={SEASON_END_OPTIONS} per={2} render={(v) => <Chip key={v} label={v} on={form.seasonEnd === v} onClick={() => set('seasonEnd', form.seasonEnd === v ? '' : v)} />} />
               <Label>HOW OFTEN DO YOU PLAY?</Label>
-              <Grid items={GAMES_PER_WEEK_OPTIONS} per={2} render={(v) => <Chip key={v} label={v} on={form.gamesPerWeek === v} onClick={() => set('gamesPerWeek', v)} />} />
+              <Grid items={GAMES_PER_WEEK_OPTIONS} per={2} render={(v) => <Chip key={v} label={v} on={form.gamesPerWeek === v} onClick={() => set('gamesPerWeek', form.gamesPerWeek === v ? '' : v)} />} />
             </>
           )}
           {form.seasonStatus && !inSeason && (
@@ -557,7 +557,7 @@ export default function OnboardingPage() {
             <>
               <Label>WHEN DID YOU THROW IT?</Label>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {RECENCY_OPTIONS.map((v) => <Row key={v}><Chip label={v} on={form.longTossRecency === v} onClick={() => set('longTossRecency', v)} /></Row>)}
+                {RECENCY_OPTIONS.map((v) => <Row key={v}><Chip label={v} on={form.longTossRecency === v} onClick={() => set('longTossRecency', form.longTossRecency === v ? '' : v)} /></Row>)}
               </div>
             </>
           )}
@@ -578,16 +578,16 @@ export default function OnboardingPage() {
           <Grid items={[0, 1, 2, 3, 4, 5, 6]} per={2} render={(n) => {
             const date = localDateOffset(n);
             const on = (form.startDate || localDateOffset(0)) === date;
-            return <Chip key={date} label={startDayLabel(date, n)} size={16} on={on} onClick={() => set('startDate', date)} />;
+            return <Chip key={date} label={startDayLabel(date, n)} size={16} on={on} onClick={() => set('startDate', on ? '' : date)} />;
           }} />
           <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 10 }}>This is your Day 1. If you can't throw on a day, tap "I can't throw today" and we'll adjust.</div>
           <Label>HOW FAR IS YOUR MOUND?</Label>
           <Row gap={6}>
-            {MOUND_OPTIONS.map((o) => <Chip key={o.value} label={o.label} size={14} on={form.moundFt === o.value} onClick={() => set('moundFt', o.value)} />)}
+            {MOUND_OPTIONS.map((o) => <Chip key={o.value} label={o.label} size={14} on={form.moundFt === o.value} onClick={() => set('moundFt', form.moundFt === o.value ? '' : o.value)} />)}
           </Row>
           <div style={{ fontSize: 14, lineHeight: 1.45, marginTop: 10 }}>Younger players throw from 46 or 50 ft. The full field is 60 ft 6 in. Not sure? Leave it on 60 ft 6 in.</div>
           <Label>YOUR GOAL</Label>
-          <Grid items={GOAL_CHOICES} per={2} render={(g) => <Chip key={g.value} label={g.label} sub={g.sub} align="left" size={17} on={form.goal === g.value} onClick={() => set('goal', g.value)} />} />
+          <Grid items={GOAL_CHOICES} per={2} render={(g) => <Chip key={g.value} label={g.label} sub={g.sub} align="left" size={17} on={form.goal === g.value} onClick={() => set('goal', form.goal === g.value ? '' : g.value)} />} />
         </>
       )}
 

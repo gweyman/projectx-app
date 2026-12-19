@@ -34,7 +34,7 @@ export function Scale({ value, onPick, lo, hi, name }) {
     <div>
       <div role="group" aria-label={name} style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
         {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-          <button key={n} type="button" aria-pressed={value === n} onClick={() => onPick(n)} style={{ height: 48, borderRadius: 3, border: `1px solid ${value === n ? colors.blue : colors.edge}`, backgroundColor: value === n ? colors.blue : 'transparent', color: colors.white, fontFamily: fonts.mono, fontWeight: 600, fontSize: 18, cursor: 'pointer' }}>{n}</button>
+          <button key={n} type="button" aria-pressed={value === n} onClick={() => onPick(value === n ? null : n)} style={{ height: 48, borderRadius: 3, border: `1px solid ${value === n ? colors.blue : colors.edge}`, backgroundColor: value === n ? colors.blue : 'transparent', color: colors.white, fontFamily: fonts.mono, fontWeight: 600, fontSize: 18, cursor: 'pointer' }}>{n}</button>
         ))}
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, ...mono, fontSize: 11 }}>
