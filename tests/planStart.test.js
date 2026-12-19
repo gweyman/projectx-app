@@ -46,3 +46,22 @@ describe('first day is whatever the athlete picks', () => {
     }
   }
 });
+
+import { setup, current, slot, playDay } from './helpers';
+
+describe('long shutdown, later days', () => {
+  it('Moderate Prep and Light Catch open at 60 ft after a 4 month shutdown', async () => {
+    const { tables: t, db } = await setup({ days_per_week: '5 days', velocity: '92 mph', top_velocity_mph: 92, shutdown: '4+ months' });
+    for (let i = 0; i < 12; i++) await playDay(t, db);
+    const throwsAt = t.sessions.filter((r) => ['moderate_prep', 'light_catch', 'recovery'].includes(r.day_type) && r.target_distance != null);
+    expect(throwsAt.length).toBeGreaterThan(0);
+    for (const r of throwsAt) expect(Number(r.target_distance), `slot ${r.slot_number}`).toBeLessThanOrEqual(60);
+  });
+
+  it('a Deload week leaves no Hybrid role on its rows', async () => {
+    const { tables: t, db } = await setup({ days_per_week: '4 days' });
+    await playDay(t, db, { pain: true });
+    for (let i = 0; i < 8; i++) await playDay(t, db);
+    for (const r of t.sessions.filter((x) => x.day_type === 'deload' || (x.slot_number > 1 && x.slot_number < 9 && x.day_type === 'off'))) expect(r.hybrid_role ?? null, `slot ${r.slot_number}`).toBeNull();
+  });
+});
