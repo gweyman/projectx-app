@@ -59,7 +59,7 @@ export default function ReviewPage() {
       </div>
       {done && (
         <div>
-          {row.actual_throw_count != null && <Row name="THROWS" value={row.actual_throw_count} unit="" target={tCount != null ? `${tCount}+` : null} ok={tCount != null ? row.actual_throw_count >= tCount : null} />}
+          {row.actual_throw_count != null && <Row name="THROWS" value={row.actual_throw_count} unit="" target={(row.target_throw_count ?? tCount) != null ? `${row.target_throw_count ?? tCount}` : null} ok={tCount != null ? row.actual_throw_count >= tCount : null} />}
           {row.actual_distance != null && <Row name="DISTANCE" value={Number(row.actual_distance)} unit="FT" target={tDist} ok={tDist != null ? Number(row.actual_distance) >= tDist : null} />}
           {row.actual_velocity != null && <Row name="VELOCITY" value={Number(row.actual_velocity)} unit="MPH" target={tVelo} ok={tVelo != null ? Number(row.actual_velocity) >= tVelo : null} />}
           {row.rpe != null && <Row name="EFFORT (RPE)" value={row.rpe} unit="/ 10" />}

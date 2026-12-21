@@ -89,9 +89,10 @@ export default function ReportPage() {
   }
 
   const tCount = today.target_throw_count_min ?? today.target_throw_count;
+  const tGoal = today.target_throw_count ?? tCount;
   const tDist = today.target_distance != null ? Number(today.target_distance) : null;
   const tVelo = today.target_velocity != null ? Number(today.target_velocity) : null;
-  const count = f.count ?? tCount ?? 0;
+  const count = f.count ?? tGoal ?? 0;
   // Distance is the main target. Velocity only counts when the athlete has a radar gun
   // (it unlocks that section), or when velocity is the only target on the day. They only
   // have to hit one of the two.
@@ -196,7 +197,7 @@ export default function ReportPage() {
           {result.messages?.length ? result.messages.join(' ') : 'Good work. Your data has been recorded and your next session has been updated.'}
         </p>
         <div>
-          <Stat name="THROWS" value={count} unit="" target={tCount != null ? `${tCount}+` : null} ok={tCount != null ? count >= tCount : null} />
+          <Stat name="THROWS" value={count} unit="" target={tGoal != null ? `${tGoal}` : null} ok={tCount != null ? count >= tCount : null} />
           {showDist && dist != null && <Stat name="DISTANCE" value={dist} unit="FT" target={String(tDist)} ok={dist >= tDist} />}
           {showVelo && velo != null && <Stat name="VELOCITY" value={velo} unit="MPH" target={String(tVelo)} ok={velo >= tVelo} />}
           {effort}
@@ -247,7 +248,7 @@ export default function ReportPage() {
         <h1 style={bigTitle(52)}>What did<br />you throw?</h1>
         <div>
           <div style={mono}>TOTAL THROWS</div>
-          <div style={{ ...mono, fontSize: 10, color: colors.muted, margin: '4px 0 10px' }}>{tCount != null ? `TARGET ${tCount}+` : ''}</div>
+          <div style={{ ...mono, fontSize: 10, color: colors.muted, margin: '4px 0 10px' }}>{tCount != null ? `TARGET ${tGoal}` : ''}</div>
           <Stepper value={count} onChange={(n) => set('count', n)} />
         </div>
         {showDist && (

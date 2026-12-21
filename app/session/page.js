@@ -155,7 +155,7 @@ export default function SessionPage() {
   }
 
   // Session 3 / 3b: the session.
-  const count = today.target_throw_count_min ?? today.target_throw_count;
+  const count = today.target_throw_count ?? today.target_throw_count_min;
   const dist = today.target_distance != null ? Number(today.target_distance) : null;
   const velo = today.target_velocity != null ? Number(today.target_velocity) : null;
   const toggle = (k) => setOpen(open === k ? null : k);
@@ -170,10 +170,10 @@ export default function SessionPage() {
         <Section title="WARMUP" right={`${warmDone.length} / ${WARMUP.length}`} open={open === 'warmup'} onToggle={() => toggle('warmup')}>
           <Checklist items={WARMUP} done={warmDone} setDone={setWarmDone} />
         </Section>
-        <Section title="THE WORK" right={count != null ? `${count}${today.target_throw_count_min != null ? '+' : ''} THROWS` : ''} open={open === 'work'} onToggle={() => toggle('work')}>
+        <Section title="THE WORK" right={count != null ? `${count} THROWS` : ''} open={open === 'work'} onToggle={() => toggle('work')}>
           {count != null && (
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-              <span style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 58, lineHeight: 1 }}>{count}+</span>
+              <span style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 58, lineHeight: 1 }}>{count}</span>
               <span style={mono}>THROWS</span>
             </div>
           )}

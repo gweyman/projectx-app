@@ -9,14 +9,14 @@ const unit = { fontFamily: fonts.display, fontWeight: 700, fontSize: '28px', let
 // session row; nothing is computed here.
 export default function Workout({ session, moundFt = null }) {
   if (!session) return null;
-  const count = session.target_throw_count_min ?? session.target_throw_count;
+  const count = session.target_throw_count ?? session.target_throw_count_min;
   const hasPair = session.target_distance != null || session.target_velocity != null;
   if (count == null && !hasPair) return null;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderTop: `1px solid ${colors.lineOnBlue}`, paddingTop: '18px' }}>
       {count != null && (
         <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-          <span style={num}>{count}+</span>
+          <span style={num}>{count}</span>
           <span style={unit}>Throws</span>
         </div>
       )}

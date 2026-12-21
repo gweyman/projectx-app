@@ -29,6 +29,14 @@ describe('re-entry weeks after a long shutdown', () => {
       expect(tables.profiles[0].reentry_until_slot).toBe(14);
     }
   });
+  it('3 to 4 weeks off: one week of catch, then Hybrid A on slot 8', async () => {
+    const { seen, tables } = await run('4 days', '3–4 weeks');
+    expect(seen.slice(0, 7).map((x) => x.t)).toEqual(['light_catch', 'off', 'light_catch', 'off', 'light_catch', 'off', 'off']);
+    expect(seen[7].t).toBe('moderate');
+    expect(seen[7].h).toBe('A');
+    expect(tables.profiles[0].reentry_until_slot).toBe(7);
+    expect(tables.profiles[0].phase_start_slot).toBe(8);
+  });
   it('2 days a week: the same, on the first two throwing slots', async () => {
     const { seen } = await run('2 days', '5–8 weeks');
     expect(seen.slice(0, 14).map((x) => x.t)).toEqual(['light_catch', 'off', 'light_catch', 'off', 'off', 'off', 'off', 'light_catch', 'off', 'light_catch', 'off', 'off', 'off', 'off']);
