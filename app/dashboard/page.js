@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
@@ -10,6 +10,9 @@ import { colors, fonts, label, box, display, btnDark, btnOutline } from '@/lib/t
 import AppFrame from '@/components/AppFrame';
 import Workout from '@/components/Workout';
 import HoldButton from '@/components/HoldButton';
+import OfflineScreen from '@/components/OfflineScreen';
+import { createClient } from '@/lib/supabaseClient';
+import { loadPendingLog, clearPendingLog } from '@/lib/pendingLog';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
@@ -35,9 +38,61 @@ export default function DashboardPage() {
     try { return typeof window !== 'undefined' && window.sessionStorage.getItem('px_missed_snooze'); } catch { return null; }
   });
 
+  const [timeOff, setTimeOff] = useState([]);
+  const [pending, setPending] = useState(false);
+  const [pendingMsg, setPendingMsg] = useState(null);
+  const autoSkipped = useRef(null);
+  const flushing = useRef(false);
+
+  // A log saved for later goes out as soon as there is a connection.
+  async function flushPending() {
+    if (!user?.id || flushing.current) return;
+    const saved = loadPendingLog(user.id);
+    setPending(!!saved);
+    if (!saved) return;
+    flushing.current = true;
+    setPendingMsg(null);
+    try {
+      await postJson('/api/session/report', saved.body);
+      clearPendingLog(user.id);
+      setPending(false);
+      await reload();
+    } catch (e) {
+      // Offline: stay quiet and keep it. Anything else (already logged, rejected): say so.
+      if (!e.network) setPendingMsg(e.message);
+    } finally {
+      flushing.current = false;
+    }
+  }
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    flushPending();
+    const on = () => flushPending();
+    window.addEventListener('online', on);
+    return () => window.removeEventListener('online', on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // Planned time off (Profile, Time off): days inside a range are skipped for the athlete, the same
+  // way "I can't throw today" does it, so the plan shifts and nothing counts as a miss.
+  useEffect(() => {
+    if (!user?.id) return;
+    createClient().from('time_off').select('id, start_date, end_date, reason').eq('profile_id', user.id).order('start_date', { ascending: true }).then(({ data }) => setTimeOff(data ?? []));
+  }, [user?.id]);
+  const onTimeOff = (slot) => !!slot?.scheduled_date && timeOff.some((t) => String(slot.scheduled_date).slice(0, 10) >= t.start_date && String(slot.scheduled_date).slice(0, 10) <= t.end_date);
+  useEffect(() => {
+    if (!today || !profile?.program_ready) return;
+    const throwing = today.status === 'confirmed' && !isRestSlot(today) && today.day_type !== 'game' && today.pre_soreness == null;
+    if (!throwing || !onTimeOff(today) || autoSkipped.current === today.id) return;
+    autoSkipped.current = today.id;
+    postJson('/api/session/unavailable', { sessionId: today.id }).then(() => reload()).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today?.id, today?.status, timeOff]);
+
   if (authLoading || loading) return null;
 
   if (error) {
+    if ((typeof navigator !== 'undefined' && navigator.onLine === false) || /fetch|network/i.test(error)) return <OfflineScreen />;
     return (
       <AppFrame>
         <div style={box}>
@@ -98,7 +153,7 @@ export default function DashboardPage() {
 
   const canSkip = !rest && today.status === 'confirmed' && today.day_type !== 'game' && adjusted?.reason !== 'pain_see_doctor';
   const dayKey = `${today.id}:${new Date().toDateString()}`;
-  const missed = isMissedLog(today) && snoozed !== dayKey;
+  const missed = isMissedLog(today) && snoozed !== dayKey && !onTimeOff(today);
   const missedDate = slotDate(today, 0);
   function snooze() {
     try { window.sessionStorage.setItem('px_missed_snooze', dayKey); } catch {}
@@ -147,9 +202,9 @@ export default function DashboardPage() {
       <div style={heroBox}>
         {kicker(skipped ? phaseText : phaseText)}
         {bigName(skipped ? 'Skipped today' : 'Rest day')}
-        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '22px', letterSpacing: '0.04em' }}>{skipped ? `${todayName.toUpperCase()} · MARKED SKIPPED` : 'NO THROWING TODAY'}</div>
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '22px', letterSpacing: '0.04em' }}>{skipped ? (onTimeOff(today) ? 'TIME OFF · NOT COUNTED AS MISSED' : `${todayName.toUpperCase()} · MARKED SKIPPED`) : 'NO THROWING TODAY'}</div>
         <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.5 }}>
-          {skipped ? 'No problem. Your plan has been adjusted.' : adjusted?.message ?? 'No throwing today. Recovery is part of the program.'}
+          {skipped ? (onTimeOff(today) ? 'You told us you would be away. Your plan has been adjusted.' : 'No problem. Your plan has been adjusted.') : adjusted?.message ?? 'No throwing today. Recovery is part of the program.'}
         </p>
         {nextLine && (<div><div style={label}>NEXT THROW</div><div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '24px', marginTop: '4px', textTransform: 'uppercase' }}>{nextLine}</div></div>)}
         <button type="button" disabled={busy} onClick={acknowledgeRest} style={{ ...btnDark(busy), border: `2px solid ${colors.white}` }}>
@@ -198,6 +253,17 @@ export default function DashboardPage() {
               Not yet, I&apos;ll throw it today
             </button>
             {actionError && <p style={{ margin: 0, fontSize: '14px', color: colors.amber }}>{actionError}</p>}
+          </div>
+        </div>
+      )}
+      {pending && (
+        <div role="status" style={{ border: `1px solid ${colors.edge}`, borderRadius: '4px', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={label}>LOG WAITING TO SAVE</div>
+          <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5 }}>Your last log is saved on this phone. It sends as soon as you are back online.</p>
+          {pendingMsg && <p style={{ margin: 0, fontSize: '14px', color: colors.error }}>{pendingMsg}</p>}
+          <div style={{ display: 'flex', gap: '12px' }}>
+            <button type="button" onClick={flushPending} style={{ ...btnOutline, minHeight: '44px', fontSize: '16px' }}>Try again</button>
+            {pendingMsg && <button type="button" onClick={() => { clearPendingLog(user.id); setPending(false); setPendingMsg(null); }} style={{ ...btnOutline, minHeight: '44px', fontSize: '16px' }}>Discard</button>}
           </div>
         </div>
       )}

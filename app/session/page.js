@@ -7,24 +7,12 @@ import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { daysForSlot, dayLabel, isRestSlot, postJson } from '@/lib/dayTypes';
 import { colors, fonts } from '@/lib/theme';
 import Flow, { mono, bigTitle, redBtn, Scale } from '@/components/Flow';
+import { WARMUP, COOLDOWN, COOLDOWN_NOTE, drillLine } from '@/lib/drills';
 
 // Boards: Session 1 (arm check), Session 2 and 2b (adjusted / no throwing),
 // Session 3 and 3b (the session: warmup, the work, cooldown).
 // Generic structure shared by every throwing day. Day-type-specific drill
 // content does not exist yet (personalized drills are a future build-out).
-const WARMUP = [
-  'Arm circles, 10 each direction',
-  'Band pull-aparts, 2 x 15',
-  'Wrist flicks at 30 ft, 20 throws',
-  'Easy toss at 45 ft, 10 throws to loosen up',
-];
-const COOLDOWN = [
-  'Band external rotation, 2 x 15',
-  'Sleeper stretch, 2 x 30 sec each side',
-  'Cross-body stretch, 2 x 30 sec each side',
-  'Ice if soreness is above 3/10',
-];
-
 function Section({ title, right, open, onToggle, children }) {
   return (
     <div style={{ borderTop: `1px solid ${colors.line}` }}>
@@ -37,16 +25,20 @@ function Section({ title, right, open, onToggle, children }) {
   );
 }
 
-function Checklist({ items, done, setDone }) {
+function Checklist({ items, done, setDone, note }) {
+  const rows = [...items.map((d) => ({ key: d.id, text: drillLine(d), id: d.id })), ...(note ? [{ key: 'note', text: note, id: null }] : [])];
   return (
     <div>
-      {items.map((t, i) => {
+      {rows.map((r, i) => {
         const on = done.includes(i);
         return (
-          <button key={t} type="button" onClick={() => setDone(on ? done.filter((x) => x !== i) : [...done, i])} style={{ width: '100%', display: 'flex', gap: 14, alignItems: 'center', padding: '12px 0', background: 'none', border: 'none', borderTop: i ? `1px solid ${colors.line}` : 'none', color: colors.white, textAlign: 'left', cursor: 'pointer' }}>
-            <span style={{ width: 26, height: 26, boxSizing: 'border-box', border: `1px solid ${on ? colors.blue : colors.edge}`, backgroundColor: on ? colors.blue : 'transparent', borderRadius: 3, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14 }}>{on ? '✓' : ''}</span>
-            <span style={{ fontSize: 16, lineHeight: 1.4, flex: 1 }}>{t}</span>
-          </button>
+          <div key={r.key} style={{ display: 'flex', alignItems: 'center', gap: 6, borderTop: i ? `1px solid ${colors.line}` : 'none' }}>
+            <button type="button" onClick={() => setDone(on ? done.filter((x) => x !== i) : [...done, i])} style={{ flex: 1, display: 'flex', gap: 14, alignItems: 'center', padding: '12px 0', background: 'none', border: 'none', color: colors.white, textAlign: 'left', cursor: 'pointer', fontFamily: fonts.body }}>
+              <span style={{ width: 26, height: 26, boxSizing: 'border-box', border: `1px solid ${on ? colors.blue : colors.edge}`, backgroundColor: on ? colors.blue : 'transparent', borderRadius: 3, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 26px' }}>{on ? '✓' : ''}</span>
+              <span style={{ fontSize: 16, lineHeight: 1.4, flex: 1 }}>{r.text}</span>
+            </button>
+            {r.id && <Link href={`/drill?id=${r.id}`} aria-label={`How to do ${r.text}`} style={{ ...mono, color: colors.white, textDecoration: 'underline', padding: '12px 4px', minHeight: 44, display: 'flex', alignItems: 'center' }}>HOW ›</Link>}
+          </div>
         );
       })}
     </div>
@@ -188,7 +180,7 @@ export default function SessionPage() {
           <Link href="/report" style={{ display: 'inline-block', marginTop: 8, color: colors.white, fontSize: 14 }}>Log it now</Link>
         </Section>
         <Section title="COOLDOWN" right="AFTER" open={open === 'cool'} onToggle={() => toggle('cool')}>
-          <Checklist items={COOLDOWN} done={coolDone} setDone={setCoolDone} />
+          <Checklist items={COOLDOWN} note={COOLDOWN_NOTE} done={coolDone} setDone={setCoolDone} />
         </Section>
       </div>
       <div style={{ marginTop: 'auto' }}><Link href="/report" style={redBtn(false)}>Finished throwing</Link></div>

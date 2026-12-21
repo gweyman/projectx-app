@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { createClient } from '@/lib/supabaseClient';
+import { postJson } from '@/lib/dayTypes';
 import { nameMatches } from '@/lib/intake';
 import { colors, fonts } from '@/lib/theme';
 import Flow, { mono, bigTitle, redBtn } from '@/components/Flow';
 
-// Board: Cleared to throw. What plan comes next is NOT decided yet (CEO), so this
-// records the confirmation and says so plainly. It does not change the plan.
+// Board: Cleared to throw. Records the doctor clearance and lifts the stop message so the athlete
+// can carry on. A step-down plan after a stop is still undecided (CEO), so none is added.
 export default function ClearedPage() {
   const { user, loading } = useRequireAuth();
   const [name, setName] = useState('');
@@ -26,17 +27,20 @@ export default function ClearedPage() {
   const valid = ok && name && nameMatches(typed, name);
   async function save() {
     setBusy(true); setErr(null);
-    const { error } = await createClient().from('profiles').update({ doctor_cleared: true }).eq('id', user.id);
+    try {
+      await postJson('/api/cleared', {});
+      setDone(true);
+    } catch (e) {
+      setErr(e.message);
+    }
     setBusy(false);
-    if (error) return setErr(error.message);
-    setDone(true);
   }
   if (done) {
     return (
       <Flow>
         <div style={mono}>THANK YOU</div>
         <h1 style={bigTitle(52)}>Got it</h1>
-        <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>We saved that you&apos;ve been cleared. What your plan looks like after a stop is not set up yet, so you stay off until we have it ready. We&apos;ll tell you when it is.</p>
+        <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>We saved that you&apos;ve been cleared. Your plan picks up from here. Head home to move past your rest days and get back to your next session. We&apos;ll tell you when it is.</p>
         <div style={{ marginTop: 'auto' }}><Link href="/dashboard" style={redBtn(false)}>Back to home</Link></div>
       </Flow>
     );
@@ -54,7 +58,7 @@ export default function ClearedPage() {
         <div style={mono}>TYPE YOUR FULL NAME TO CONFIRM</div>
         <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} style={{ width: '100%', boxSizing: 'border-box', marginTop: 6, background: 'transparent', border: 'none', borderBottom: `2px solid ${colors.blue}`, color: colors.white, fontFamily: fonts.body, fontSize: 20, padding: '8px 0', outline: 'none' }} />
       </label>
-      <div style={{ ...mono, fontSize: 10, color: colors.muted }}>WHAT PLAN COMES NEXT IS NOT DECIDED YET · PLACEHOLDER</div>
+      <div style={{ ...mono, fontSize: 10, color: colors.muted }}>YOUR PLAN CARRIES ON FROM WHERE IT STOPPED · PLACEHOLDER WORDING</div>
       {err && <div role="alert" style={{ color: colors.error, fontSize: 14 }}>{err}</div>}
       <div style={{ marginTop: 'auto' }}><button type="button" disabled={!valid || busy} onClick={save} style={redBtn(!valid || busy)}>{busy ? 'Saving…' : 'Resume my plan'}</button></div>
     </Flow>

@@ -167,6 +167,8 @@ export default function ProfilePage() {
       </Section>
 
       <Section title="MORE">
+        <NavRow name="REMINDER" value="Daily nudge" href="/reminder" />
+        <NavRow name="TIME OFF" value="Trips, finals" href="/time-off" />
         <NavRow name="GEAR" value="Equipment" href="/profile/gear" />
         <NavRow name="TERMS + WAIVER" value={d.agreed_at ? `Signed ${MONTHS[new Date(d.agreed_at).getMonth()]} ${new Date(d.agreed_at).getDate()}` : 'View'} href="/profile/terms" />
         <NavRow name="HELP + FEEDBACK" value="Questions, bugs" href="/help" />

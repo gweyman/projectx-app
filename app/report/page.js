@@ -7,6 +7,8 @@ import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { daysForSlot, dayLabel, isRestSlot, postJson, isPastDay, parseLocalDate, WEEKDAY_SHORT } from '@/lib/dayTypes';
 import { colors, fonts } from '@/lib/theme';
 import Flow, { mono, bigTitle, redBtn, whiteBtn, Scale } from '@/components/Flow';
+import { savePendingLog } from '@/lib/pendingLog';
+import { useRouter } from 'next/navigation';
 
 // Boards: Log 1 (what you threw), Log 2 (how it felt), Log 3 (any pain), and the
 // three results: on target, pain flagged (Deload), pain flagged twice (see a doctor).
@@ -64,6 +66,9 @@ export default function ReportPage() {
   const [result, setResult] = useState(null);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState(null);
+  const [netFail, setNetFail] = useState(false);
+  const [lastBody, setLastBody] = useState(null);
+  const router = useRouter();
 
   if (authLoading || loading) return null;
 
@@ -104,8 +109,8 @@ export default function ReportPage() {
   async function submit() {
     setSaving(true);
     setSubmitError(null);
-    try {
-      const res = await postJson('/api/session/report', {
+    setNetFail(false);
+    const payload = {
         sessionId: today.id,
         lateLog: lateOk,
         actualVelocity: showVelo && velo != null ? velo : '',
@@ -116,9 +121,13 @@ export default function ReportPage() {
         fatigue: f.fatigue,
         painFlag: f.pain === 'yes',
         notes: f.notes,
-      });
+    };
+    setLastBody(payload);
+    try {
+      const res = await postJson('/api/session/report', payload);
       setResult(res);
     } catch (e) {
+      setNetFail(!!e.network);
       setSubmitError(e.message);
     } finally {
       setSaving(false);
@@ -208,15 +217,23 @@ export default function ReportPage() {
 
   // ---- Log not saved: the answers stay on screen, so Try again resends them. ----
   if (submitError && !saving) {
+    const saveForLater = () => {
+      if (savePendingLog(user.id, lastBody)) router.push('/dashboard');
+      else setSubmitError("We couldn't keep it on this phone. Keep this screen open and try again.");
+    };
     return (
       <Flow>
         <div style={mono}>LOG NOT SAVED</div>
         <h1 style={bigTitle(52)}>Couldn&apos;t save<br />your log</h1>
-        <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>Your numbers are still here on this screen. Try again, and if it keeps failing, check your connection.</p>
+        {netFail ? (
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>Your numbers are safe on this phone. Try again now, or save it for later and we&apos;ll send it as soon as you&apos;re back online.</p>
+        ) : (
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>Your numbers are still here on this screen. Try again, and if it keeps failing, check your connection.</p>
+        )}
         <p style={{ margin: 0, fontSize: 13, color: colors.muted }}>{submitError}</p>
         <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <button type="button" onClick={submit} style={redBtn(false)}>Try again</button>
-          <Link href="/dashboard" style={whiteBtn}>Back to home</Link>
+          {netFail ? <button type="button" onClick={saveForLater} style={{ ...whiteBtn, cursor: 'pointer' }}>Save for later</button> : <Link href="/dashboard" style={whiteBtn}>Back to home</Link>}
         </div>
       </Flow>
     );

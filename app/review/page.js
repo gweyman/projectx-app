@@ -51,7 +51,7 @@ export default function ReviewPage() {
   const done = row.status === 'completed';
   return (
     <Flow close="/history">
-      <div style={mono}>SESSION REVIEW · LOCKED</div>
+      <div style={mono}>SESSION REVIEW</div>
       <h1 style={bigTitle(44)}>Your log</h1>
       <div>
         <div style={mono}>{d ? `${WEEKDAY_SHORT[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}` : ''}</div>
@@ -69,7 +69,12 @@ export default function ReviewPage() {
         </div>
       )}
       {row.notes && (<div><div style={mono}>YOUR NOTES</div><p style={{ margin: '6px 0 0', fontSize: 16, lineHeight: 1.5 }}>{row.notes}</p></div>)}
-      <div style={{ ...mono, fontSize: 10, color: colors.muted }}>{when ? `LOGGED ${when} · ` : ''}LOGS CAN&apos;T BE EDITED</div>
+      {(() => { const lim = new Date(); lim.setHours(0, 0, 0, 0); lim.setDate(lim.getDate() - 7); const fixable = done && row.day_type !== 'off' && row.day_type !== 'game' && d && d >= lim; return (
+        <>
+          <div style={{ ...mono, fontSize: 10, color: colors.muted }}>{when ? `LOGGED ${when} · ` : ''}{fixable ? 'YOU CAN FIX THIS LOG FOR 7 DAYS' : 'THIS LOG IS LOCKED'}{row.edited_at ? ' · EDITED' : ''}</div>
+          {fixable && <Link href={`/fix?id=${row.id}`} style={{ ...mono, color: colors.white, textDecoration: 'underline' }}>FIX THIS SESSION ›</Link>}
+        </>
+      ); })()}
       <div style={{ marginTop: 'auto' }}><Link href="/dashboard" style={redBtn(false)}>Back to home</Link></div>
     </Flow>
   );
