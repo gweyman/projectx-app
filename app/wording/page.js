@@ -1,40 +1,52 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { createClient } from '@/lib/supabaseClient';
 import { colors, fonts } from '@/lib/theme';
 import { WORDING_SCREENS } from '@/lib/wordingStrings';
 
-// Wording preview: every line of text in the app, screen by screen. Tap a line to change it.
-// Edits save to the wording_edits table, which only the owner can read or write.
+// Wording editor. "Real screen" opens the actual app in a phone frame: tap any line of text
+// to change it, and the new wording shows in place. "List" shows every line in order, and
+// "My changes" lists what you have changed. Edits save to wording_edits (owner only).
 const OWNER_EMAIL = 'gavinweyman@gmail.com';
 
 const idOf = (screen, text) => `${screen}|${text}`;
+const norm = (s) => String(s || '').replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
+const esc = (s) => s.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+const lineRegex = (text) => new RegExp(`^${norm(text).split(/\$\{[^}]*\}/).map(esc).join('.*')}$`);
+const hasHole = (t) => /\$\{/.test(t);
+
 const isLabel = (t) => t === t.toUpperCase() && /[A-Z]/.test(t) && t.length <= 44;
 const isBody = (t) => t.length > 44 || /[.?!]$/.test(t);
-
 function lineStyle(t) {
   if (isLabel(t)) return { fontFamily: fonts.mono, fontWeight: 600, fontSize: 12, letterSpacing: '0.08em', color: colors.muted };
   if (isBody(t)) return { fontFamily: fonts.body, fontSize: 16, lineHeight: 1.45, color: colors.white };
   return { fontFamily: fonts.display, fontWeight: 800, fontSize: 24, letterSpacing: '0.04em', textTransform: 'uppercase', color: colors.white };
 }
 
-const smallBtn = (primary) => ({
-  height: 40, padding: '0 16px', borderRadius: 3, cursor: 'pointer',
+const smallBtn = (primary, off) => ({
+  height: 40, padding: '0 14px', borderRadius: 3, cursor: off ? 'not-allowed' : 'pointer', opacity: off ? 0.45 : 1,
   border: primary ? 'none' : `1px solid ${colors.edge}`,
   backgroundColor: primary ? colors.blue : 'transparent', color: colors.white,
   fontFamily: fonts.mono, fontWeight: 600, fontSize: 12, letterSpacing: '0.08em',
 });
 
+const screenForPath = (path) => {
+  const p = path.length > 1 ? path.replace(/\/$/, '') : path;
+  return WORDING_SCREENS.findIndex((s) => s.route === p);
+};
+
 export default function WordingPage() {
   const { user, loading } = useRequireAuth();
   const [screenIdx, setScreenIdx] = useState(0);
   const [edits, setEdits] = useState({});
-  const [openId, setOpenId] = useState(null);
+  const [picked, setPicked] = useState(null); // { screen, text }
   const [draft, setDraft] = useState('');
-  const [view, setView] = useState('screen');
+  const [view, setView] = useState('real');
+  const [mode, setMode] = useState('edit');
+  const [src, setSrc] = useState('/dashboard');
   const [msg, setMsg] = useState('');
   const supabase = useMemo(() => createClient(), []);
   const allowed = user?.email?.toLowerCase() === OWNER_EMAIL;
@@ -62,6 +74,13 @@ export default function WordingPage() {
   const screen = WORDING_SCREENS[screenIdx];
   const count = (name) => Object.values(edits).filter((e) => e.screen === name).length;
   const total = Object.keys(edits).length;
+  const pickedEdit = picked ? edits[idOf(picked.screen, picked.text)] : null;
+
+  function pick(screenName, text) {
+    const e = edits[idOf(screenName, text)];
+    setPicked({ screen: screenName, text });
+    setDraft(e?.new_text ?? text);
+  }
 
   async function save(screenName, text, newText, action) {
     const id = idOf(screenName, text);
@@ -70,7 +89,7 @@ export default function WordingPage() {
     const { error } = await supabase.from('wording_edits').upsert(row);
     if (error) { setMsg(`Not saved: ${error.message}`); return; }
     setEdits((e) => ({ ...e, [id]: row }));
-    setOpenId(null);
+    setPicked(null);
   }
 
   async function revert(screenName, text) {
@@ -78,40 +97,48 @@ export default function WordingPage() {
     const { error } = await supabase.from('wording_edits').delete().eq('id', id);
     if (error) { setMsg(`Not changed: ${error.message}`); return; }
     setEdits((e) => { const n = { ...e }; delete n[id]; return n; });
-    setOpenId(null);
+    setPicked(null);
   }
 
-  function renderLine(sc, [text, where], i) {
+  function EditBox() {
+    if (!picked) return null;
+    const { screen: sn, text } = picked;
+    const where = WORDING_SCREENS.find((s) => s.name === sn)?.lines.find((l) => l[0] === text)?.[1] || '';
+    return (
+      <div style={{ margin: '12px 0', padding: 12, border: `1px solid ${colors.tan}`, borderRadius: 6, backgroundColor: colors.card }}>
+        <div style={{ fontFamily: fonts.mono, fontSize: 11, color: colors.tan, marginBottom: 6 }}>CHANGING ON {sn.toUpperCase()}</div>
+        <div style={{ fontSize: 13, color: colors.muted, marginBottom: 8 }}>Now: {text}</div>
+        <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={Math.min(8, Math.max(2, Math.ceil(draft.length / 34)))}
+          style={{ width: '100%', boxSizing: 'border-box', padding: 12, backgroundColor: colors.black, color: colors.white, border: `1px solid ${colors.edge}`, borderRadius: 3, fontFamily: fonts.body, fontSize: 16, resize: 'vertical' }} />
+        {hasHole(text) && <div style={{ margin: '6px 0', fontFamily: fonts.mono, fontSize: 11, color: colors.muted }}>KEEP THE {'${…}'} PARTS. THE APP FILLS THEM IN.</div>}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+          <button type="button" style={smallBtn(true, !draft.trim() || draft.trim() === text)} disabled={!draft.trim() || draft.trim() === text} onClick={() => save(sn, text, draft.trim(), 'change')}>SAVE CHANGE</button>
+          <button type="button" style={smallBtn(false)} onClick={() => save(sn, text, null, 'remove')}>REMOVE LINE</button>
+          {pickedEdit && <button type="button" style={smallBtn(false)} onClick={() => revert(sn, text)}>UNDO</button>}
+          <button type="button" style={smallBtn(false)} onClick={() => setPicked(null)}>CLOSE</button>
+        </div>
+        <div style={{ marginTop: 8, fontFamily: fonts.mono, fontSize: 10, color: colors.quiet }}>{where}</div>
+      </div>
+    );
+  }
+
+  function renderLine(sc, [text], i) {
     const id = idOf(sc.name, text);
     const edit = edits[id];
-    const open = openId === id;
     const removed = edit?.action === 'remove';
     const shown = edit && !removed && edit.new_text ? edit.new_text : text;
     return (
       <div key={`${id}-${i}`} style={{ borderLeft: `3px solid ${edit ? colors.tan : 'transparent'}`, paddingLeft: edit ? 10 : 13 }}>
-        <button type="button" onClick={() => { setOpenId(open ? null : id); setDraft(edit?.new_text ?? text); }}
+        <button type="button" onClick={() => pick(sc.name, text)}
           style={{ display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', padding: '6px 0', cursor: 'pointer', textDecoration: removed ? 'line-through' : 'none', opacity: removed ? 0.45 : 1, ...lineStyle(shown) }}>
           {shown}
         </button>
-        {open && (
-          <div style={{ margin: '4px 0 10px' }}>
-            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={Math.min(8, Math.max(2, Math.ceil(draft.length / 34)))}
-              style={{ width: '100%', boxSizing: 'border-box', padding: 12, backgroundColor: colors.card, color: colors.white, border: `1px solid ${colors.edge}`, borderRadius: 3, fontFamily: fonts.body, fontSize: 16, resize: 'vertical' }} />
-            {/\$\{/.test(text) && <div style={{ margin: '6px 0', fontFamily: fonts.mono, fontSize: 11, color: colors.muted }}>KEEP THE ${'{'}…{'}'} PARTS. THEY ARE FILLED IN BY THE APP.</div>}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-              <button type="button" style={smallBtn(true)} onClick={() => save(sc.name, text, draft.trim(), 'change')} disabled={!draft.trim() || draft.trim() === text}>SAVE CHANGE</button>
-              <button type="button" style={smallBtn(false)} onClick={() => save(sc.name, text, null, 'remove')}>REMOVE LINE</button>
-              {edit && <button type="button" style={smallBtn(false)} onClick={() => revert(sc.name, text)}>UNDO</button>}
-              <button type="button" style={smallBtn(false)} onClick={() => setOpenId(null)}>CLOSE</button>
-            </div>
-            <div style={{ marginTop: 8, fontFamily: fonts.mono, fontSize: 10, color: colors.quiet }}>{where}</div>
-          </div>
-        )}
       </div>
     );
   }
 
   const changes = Object.values(edits).sort((a, b) => a.screen.localeCompare(b.screen));
+  const routed = WORDING_SCREENS.filter((s) => s.route);
 
   return (
     <main style={{ maxWidth: 430, margin: '0 auto', minHeight: '100vh', boxSizing: 'border-box', padding: '16px 21px 60px', backgroundColor: colors.black, color: colors.white, fontFamily: fonts.body }}>
@@ -120,30 +147,50 @@ export default function WordingPage() {
         <Link href="/dashboard" style={{ color: colors.muted, fontFamily: fonts.mono, fontSize: 12, textDecoration: 'none' }}>HOME ›</Link>
       </div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-        <button type="button" style={{ ...smallBtn(view === 'screen'), flex: 1 }} onClick={() => setView('screen')}>SCREENS</button>
-        <button type="button" style={{ ...smallBtn(view === 'changes'), flex: 1 }} onClick={() => setView('changes')}>MY CHANGES ({total})</button>
+        <button type="button" style={{ ...smallBtn(view === 'real'), flex: 1 }} onClick={() => setView('real')}>REAL SCREEN</button>
+        <button type="button" style={{ ...smallBtn(view === 'list'), flex: 1 }} onClick={() => setView('list')}>LIST</button>
+        <button type="button" style={{ ...smallBtn(view === 'changes'), flex: 1 }} onClick={() => setView('changes')}>CHANGES ({total})</button>
       </div>
       {msg && <p style={{ color: colors.error, fontSize: 14 }}>{msg}</p>}
 
-      {view === 'screen' ? (
+      {view === 'real' && (
         <>
-          <select value={screenIdx} onChange={(e) => { setScreenIdx(Number(e.target.value)); setOpenId(null); }}
+          <select value={routed.findIndex((s) => s.name === screen.name) >= 0 ? screen.route : ''} onChange={(e) => { setSrc(e.target.value); setPicked(null); }}
+            style={{ width: '100%', height: 48, padding: '0 12px', backgroundColor: colors.card, color: colors.white, border: `1px solid ${colors.edge}`, borderRadius: 3, fontFamily: fonts.body, fontSize: 16 }}>
+            {routed.map((s) => <option key={s.route} value={s.route}>{s.name}{count(s.name) ? ` (${count(s.name)} changed)` : ''}</option>)}
+          </select>
+          <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
+            <button type="button" style={{ ...smallBtn(mode === 'edit'), flex: 1 }} onClick={() => setMode('edit')}>TAP TO EDIT TEXT</button>
+            <button type="button" style={{ ...smallBtn(mode === 'use'), flex: 1 }} onClick={() => setMode('use')}>USE THE SCREEN</button>
+          </div>
+          <RealFrame src={src} mode={mode} edits={edits} screen={screen}
+            onRoute={(path) => { const i = screenForPath(path); if (i >= 0) setScreenIdx(i); }}
+            onPick={(text) => pick(screen.name, text)} />
+          {EditBox()}
+          <p style={{ marginTop: 12, fontFamily: fonts.mono, fontSize: 11, lineHeight: 1.5, color: colors.quiet }}>
+            TAP TO EDIT TEXT: TAP ANY WORDS IN THE SCREEN TO CHANGE THEM. BUTTONS DO NOT RUN IN THIS MODE. USE THE SCREEN: TAP AND SCROLL LIKE THE REAL APP TO GET TO OTHER STATES, THEN SWITCH BACK. LINES THAT ONLY APPEAR SOMETIMES (ERRORS, POP-UPS) ARE IN THE LIST VIEW.
+          </p>
+        </>
+      )}
+
+      {view === 'list' && (
+        <>
+          <select value={screenIdx} onChange={(e) => { setScreenIdx(Number(e.target.value)); setPicked(null); }}
             style={{ width: '100%', height: 48, padding: '0 12px', backgroundColor: colors.card, color: colors.white, border: `1px solid ${colors.edge}`, borderRadius: 3, fontFamily: fonts.body, fontSize: 16 }}>
             {WORDING_SCREENS.map((s, i) => <option key={s.name} value={i}>{s.name}{count(s.name) ? ` (${count(s.name)} changed)` : ''}</option>)}
           </select>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '10px 0 14px' }}>
-            <button type="button" style={smallBtn(false)} disabled={screenIdx === 0} onClick={() => { setScreenIdx(screenIdx - 1); setOpenId(null); }}>‹ BACK</button>
-            {screen.route ? <a href={screen.route} target="_blank" rel="noreferrer" style={{ color: colors.white, fontFamily: fonts.mono, fontSize: 12, letterSpacing: '0.08em' }}>OPEN THE REAL SCREEN ›</a> : <span style={{ fontFamily: fonts.mono, fontSize: 11, color: colors.quiet }}>NO SCREEN OF ITS OWN</span>}
-            <button type="button" style={smallBtn(false)} disabled={screenIdx === WORDING_SCREENS.length - 1} onClick={() => { setScreenIdx(screenIdx + 1); setOpenId(null); }}>NEXT ›</button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', margin: '10px 0 14px' }}>
+            <button type="button" style={smallBtn(false, screenIdx === 0)} disabled={screenIdx === 0} onClick={() => { setScreenIdx(screenIdx - 1); setPicked(null); }}>‹ BACK</button>
+            <button type="button" style={smallBtn(false, screenIdx === WORDING_SCREENS.length - 1)} disabled={screenIdx === WORDING_SCREENS.length - 1} onClick={() => { setScreenIdx(screenIdx + 1); setPicked(null); }}>NEXT ›</button>
           </div>
-          <div style={{ border: `1px solid ${colors.edge}`, borderRadius: 14, padding: '18px 8px 18px 8px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {EditBox()}
+          <div style={{ border: `1px solid ${colors.edge}`, borderRadius: 14, padding: '18px 8px', display: 'flex', flexDirection: 'column', gap: 2 }}>
             {screen.lines.map((l, i) => renderLine(screen, l, i))}
           </div>
-          <p style={{ marginTop: 14, fontFamily: fonts.mono, fontSize: 11, lineHeight: 1.5, color: colors.quiet }}>
-            LINES ARE IN THE ORDER THEY APPEAR. SMALL GRAY TEXT IS A LABEL, PLAIN TEXT IS A SENTENCE, BIG CAPS IS A HEADING OR BUTTON. TAP ANY LINE TO CHANGE IT.
-          </p>
         </>
-      ) : (
+      )}
+
+      {view === 'changes' && (
         <div>
           {changes.length === 0 && <p style={{ color: colors.muted }}>No changes yet.</p>}
           {changes.map((c) => (
@@ -156,5 +203,120 @@ export default function WordingPage() {
         </div>
       )}
     </main>
+  );
+}
+
+// The real app in a phone-sized frame. It is the same site, so this page can read its text,
+// outline the lines that can be changed, show your new wording in place, and catch taps.
+function RealFrame({ src, mode, edits, screen, onRoute, onPick }) {
+  const ref = useRef(null);
+  const live = useRef({});
+  live.current = { mode, edits, screen, onRoute, onPick };
+
+  useEffect(() => {
+    const frame = ref.current;
+    if (!frame) return undefined;
+    let obs = null;
+    let timer = null;
+    let hovered = null;
+    let doc = null;
+
+    const lines = () => live.current.screen.lines.map(([text]) => ({ text, re: lineRegex(text) }));
+
+    function findLine(el) {
+      const ls = lines();
+      for (let e = el, d = 0; e && d < 6 && e !== doc.body; e = e.parentElement, d += 1) {
+        const t = norm(e.textContent);
+        if (!t || t.length > 400) continue;
+        const hit = ls.find((l) => l.re.test(t));
+        if (hit) return { el: e, line: hit };
+      }
+      return null;
+    }
+
+    function applyEdits() {
+      if (!doc || !doc.body) return;
+      const byOrig = {};
+      Object.values(live.current.edits).forEach((e) => { if (!hasHole(e.original)) byOrig[norm(e.original)] = e; });
+      const walker = doc.createTreeWalker(doc.body, 4);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes.forEach((n) => {
+        const parent = n.parentElement;
+        if (!parent || ['SCRIPT', 'STYLE', 'TEXTAREA', 'OPTION'].includes(parent.tagName)) return;
+        const orig = n.__orig !== undefined ? n.__orig : n.nodeValue;
+        const e = byOrig[norm(orig)];
+        if (e) {
+          if (n.__orig === undefined) n.__orig = n.nodeValue;
+          if (e.action === 'remove') { parent.style.opacity = '0.35'; parent.style.textDecoration = 'line-through'; parent.__removed = true; n.nodeValue = n.__orig; } else if (e.new_text && n.nodeValue !== e.new_text) { n.nodeValue = e.new_text; }
+        } else if (n.__orig !== undefined) {
+          n.nodeValue = n.__orig; delete n.__orig;
+          if (parent.__removed) { parent.style.opacity = ''; parent.style.textDecoration = ''; parent.__removed = false; }
+        }
+      });
+    }
+
+    function schedule() { clearTimeout(timer); timer = setTimeout(applyEdits, 120); }
+
+    function onClick(ev) {
+      if (live.current.mode !== 'edit') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const hit = findLine(ev.target);
+      if (hit) live.current.onPick(hit.line.text);
+    }
+    function onOver(ev) {
+      if (live.current.mode !== 'edit') return;
+      const hit = findLine(ev.target);
+      if (hovered && hovered !== (hit && hit.el)) { hovered.style.outline = ''; hovered = null; }
+      if (hit) { hovered = hit.el; hit.el.style.outline = '2px dashed #FFD60A'; }
+    }
+
+    function attach() {
+      try {
+        doc = frame.contentDocument;
+        if (!doc || !doc.body) return;
+        live.current.onRoute(frame.contentWindow.location.pathname);
+        doc.addEventListener('click', onClick, true);
+        doc.addEventListener('mouseover', onOver, true);
+        obs = new MutationObserver(schedule);
+        obs.observe(doc.body, { childList: true, subtree: true, characterData: true });
+        applyEdits();
+      } catch (e) { /* frame not readable */ }
+    }
+
+    frame.addEventListener('load', attach);
+    if (frame.contentDocument && frame.contentDocument.readyState === 'complete') attach();
+    return () => {
+      frame.removeEventListener('load', attach);
+      clearTimeout(timer);
+      if (obs) obs.disconnect();
+      if (doc) { doc.removeEventListener('click', onClick, true); doc.removeEventListener('mouseover', onOver, true); }
+    };
+  }, [src]);
+
+  useEffect(() => {
+    const frame = ref.current;
+    try {
+      const doc = frame && frame.contentDocument;
+      if (!doc || !doc.body) return;
+      const walker = doc.createTreeWalker(doc.body, 4);
+      const byOrig = {};
+      Object.values(edits).forEach((e) => { if (!hasHole(e.original)) byOrig[norm(e.original)] = e; });
+      while (walker.nextNode()) {
+        const n = walker.currentNode;
+        const orig = n.__orig !== undefined ? n.__orig : n.nodeValue;
+        const e = byOrig[norm(orig)];
+        if (e && e.action !== 'remove' && e.new_text) { if (n.__orig === undefined) n.__orig = n.nodeValue; n.nodeValue = e.new_text; }
+        else if (n.__orig !== undefined && !e) { n.nodeValue = n.__orig; delete n.__orig; if (n.parentElement && n.parentElement.__removed) { n.parentElement.style.opacity = ''; n.parentElement.style.textDecoration = ''; n.parentElement.__removed = false; } }
+        else if (e && e.action === 'remove' && n.parentElement) { if (n.__orig === undefined) n.__orig = n.nodeValue; n.parentElement.style.opacity = '0.35'; n.parentElement.style.textDecoration = 'line-through'; n.parentElement.__removed = true; }
+      }
+    } catch (e) { /* frame not readable */ }
+  }, [edits]);
+
+  return (
+    <div style={{ border: `1px solid ${colors.edge}`, borderRadius: 22, padding: 8, backgroundColor: '#0b0b0b' }}>
+      <iframe ref={ref} src={src} title="Real app screen" style={{ display: 'block', width: '100%', height: 720, border: 'none', borderRadius: 16, backgroundColor: colors.black }} />
+    </div>
   );
 }
