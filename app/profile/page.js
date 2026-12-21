@@ -134,7 +134,13 @@ export default function ProfilePage() {
 
       <Section title="SEASON">
         <Field name="STATUS"><div style={{ ...inputBox, display: 'flex', alignItems: 'center', color: colors.muted }}>{SEASON[d.season_status] ?? '—'}</div></Field>
-        <Field name="FIRST GAME"><input type="date" style={inputBox} value={form.gameDate} onChange={(e) => set('gameDate', e.target.value)} /></Field>
+        <Field name="FIRST GAME">
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input type="date" style={{ ...inputBox, flex: 1, minWidth: 0 }} value={form.gameDate} onChange={(e) => set('gameDate', e.target.value)} />
+            <button type="button" disabled={!form.gameDate} onClick={() => set('gameDate', '')} style={{ height: 48, padding: '0 16px', borderRadius: 3, border: `1px solid ${colors.edge}`, backgroundColor: 'transparent', color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: 18, letterSpacing: '0.06em', cursor: form.gameDate ? 'pointer' : 'not-allowed', opacity: form.gameDate ? 1 : 0.4 }}>CLEAR</button>
+          </div>
+          <span style={{ ...label, fontSize: 10, color: colors.muted }}>{form.gameDate ? 'TAP CLEAR, THEN SAVE, TO REMOVE IT.' : 'NO GAME SET. LEAVE IT BLANK IF YOU DON’T HAVE ONE.'}</span>
+        </Field>
       </Section>
 
       <Section title="NUMBERS">
