@@ -12,7 +12,7 @@ const DAYS = ['2 days', '3 days', '4 days', '5 days', '6 days', '7 days'];
 describe('plans are built in slots, not weekdays', () => {
   it('every day count starts on Hybrid A (Hybrid C for 2 days) in slot 1, whatever the sign-up date', async () => {
     for (const d of DAYS) {
-      for (const start of ['2026-12-19', '2026-12-20', '2026-12-23', '2027-01-02']) {
+      for (const start of ['2027-06-19', '2027-06-20', '2027-06-23', '2027-07-02']) {
         const { tables: t } = await setup({ days_per_week: d, plan_start_date: start });
         const first = sorted(t)[0];
         expect(first.slot_number, d).toBe(1);

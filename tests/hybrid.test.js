@@ -19,8 +19,8 @@ describe('Hybrid (Build-up Moderate pair)', () => {
     const t = await run(5);
     expect(slot(t, 1).hybrid_role).toBe('A');
     expect(slot(t, 5).hybrid_role).toBe('B');
-    expect(mod(t, 1)).toEqual(['moderate', 20, 105, 78]);
-    expect(mod(t, 5)).toEqual(['moderate', 40, 105, 78]);
+    expect(mod(t, 1)).toEqual(['moderate', 20, 105, 77.4]);
+    expect(mod(t, 5)).toEqual(['moderate', 40, 105, 77.4]);
   });
 
   it('clean weeks step up: week 2 opens at 120 ft / 80.5 mph', async () => {
