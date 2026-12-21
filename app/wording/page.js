@@ -44,6 +44,7 @@ export default function WordingPage() {
   const [edits, setEdits] = useState({});
   const [picked, setPicked] = useState(null); // { screen, text }
   const [draft, setDraft] = useState('');
+  const [note, setNote] = useState('');
   const [view, setView] = useState('real');
   const [mode, setMode] = useState('edit');
   const [src, setSrc] = useState('/dashboard');
@@ -80,6 +81,7 @@ export default function WordingPage() {
     const e = edits[idOf(screenName, text)];
     setPicked({ screen: screenName, text });
     setDraft(e?.new_text ?? text);
+    setNote(e?.note ?? '');
   }
 
   async function save(screenName, text, newText, action) {
@@ -88,6 +90,16 @@ export default function WordingPage() {
     setMsg('');
     const { error } = await supabase.from('wording_edits').upsert(row);
     if (error) { setMsg(`Not saved: ${error.message}`); return; }
+    setEdits((e) => ({ ...e, [id]: row }));
+    setPicked(null);
+  }
+
+  async function ask(screenName, text) {
+    const id = idOf(screenName, text);
+    const row = { id, screen: screenName, original: text, new_text: null, action: 'discuss', note: note.trim() || null, suggestions: null, updated_at: new Date().toISOString() };
+    setMsg('');
+    const { error } = await supabase.from('wording_edits').upsert(row);
+    if (error) { setMsg(`Not sent: ${error.message}`); return; }
     setEdits((e) => ({ ...e, [id]: row }));
     setPicked(null);
   }
@@ -111,7 +123,18 @@ export default function WordingPage() {
         <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={Math.min(8, Math.max(2, Math.ceil(draft.length / 34)))}
           style={{ width: '100%', boxSizing: 'border-box', padding: 12, backgroundColor: colors.black, color: colors.white, border: `1px solid ${colors.edge}`, borderRadius: 3, fontFamily: fonts.body, fontSize: 16, resize: 'vertical' }} />
         {hasHole(text) && <div style={{ margin: '6px 0', fontFamily: fonts.mono, fontSize: 11, color: colors.muted }}>KEEP THE {'${…}'} PARTS. THE APP FILLS THEM IN.</div>}
+        {pickedEdit?.action === 'discuss' && (
+          <div style={{ margin: '10px 0' }}>
+            <div style={{ fontFamily: fonts.mono, fontSize: 11, color: colors.tan, marginBottom: 6 }}>{pickedEdit.suggestions?.length ? 'CLAUDE SUGGESTS. TAP ONE TO USE IT.' : 'SENT TO CLAUDE. SUGGESTIONS WILL SHOW HERE.'}</div>
+            {(pickedEdit.suggestions || []).map((sg) => (
+              <button key={sg} type="button" onClick={() => setDraft(sg)} style={{ display: 'block', width: '100%', textAlign: 'left', marginBottom: 6, padding: 10, backgroundColor: 'transparent', color: colors.white, border: `1px solid ${draft === sg ? colors.blue : colors.edge}`, borderRadius: 3, fontFamily: fonts.body, fontSize: 15, cursor: 'pointer' }}>{sg}</button>
+            ))}
+          </div>
+        )}
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Tell Claude what it should say (optional)"
+          style={{ width: '100%', boxSizing: 'border-box', height: 42, margin: '10px 0 0', padding: '0 12px', backgroundColor: colors.black, color: colors.white, border: `1px solid ${colors.edge}`, borderRadius: 3, fontFamily: fonts.body, fontSize: 15 }} />
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+          <button type="button" style={smallBtn(false)} onClick={() => ask(sn, text)}>ASK CLAUDE</button>
           <button type="button" style={smallBtn(true, !draft.trim() || draft.trim() === text)} disabled={!draft.trim() || draft.trim() === text} onClick={() => save(sn, text, draft.trim(), 'change')}>SAVE CHANGE</button>
           <button type="button" style={smallBtn(false)} onClick={() => save(sn, text, null, 'remove')}>REMOVE LINE</button>
           {pickedEdit && <button type="button" style={smallBtn(false)} onClick={() => revert(sn, text)}>UNDO</button>}
@@ -195,9 +218,11 @@ export default function WordingPage() {
           {changes.length === 0 && <p style={{ color: colors.muted }}>No changes yet.</p>}
           {changes.map((c) => (
             <div key={c.id} style={{ borderTop: `1px solid ${colors.line}`, padding: '12px 0' }}>
-              <div style={{ fontFamily: fonts.mono, fontSize: 11, color: colors.tan }}>{c.screen.toUpperCase()} · {c.action === 'remove' ? 'REMOVE' : 'CHANGE'}</div>
+              <div style={{ fontFamily: fonts.mono, fontSize: 11, color: colors.tan }}>{c.screen.toUpperCase()} · {c.action === 'remove' ? 'REMOVE' : c.action === 'discuss' ? (c.suggestions?.length ? 'CLAUDE HAS SUGGESTIONS' : 'ASKED CLAUDE') : 'CHANGE'}</div>
               <div style={{ color: colors.muted, fontSize: 14, textDecoration: 'line-through', margin: '4px 0' }}>{c.original}</div>
               {c.new_text && <div style={{ fontSize: 16 }}>{c.new_text}</div>}
+              {c.note && <div style={{ color: colors.muted, fontSize: 14, marginTop: 4 }}>Your note: {c.note}</div>}
+              {(c.suggestions || []).map((sg) => <div key={sg} style={{ fontSize: 15, marginTop: 4 }}>• {sg}</div>)}
             </div>
           ))}
         </div>
