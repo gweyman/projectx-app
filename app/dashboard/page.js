@@ -166,7 +166,8 @@ export default function DashboardPage() {
   const nextThrow = slots.slice(1).find((x) => x.day_type !== 'off');
   const nextDate = nextThrow ? slotDate(nextThrow, slots.indexOf(nextThrow)) : null;
   const nextLine = nextThrow ? `${WEEKDAY_SHORT[nextDate.getDay()]} ${nextDate.getDate()} · ${dayLabel(nextThrow.day_type, nextThrow.slot_number, daysForSlot(profile, nextThrow.slot_number), nextThrow.hybrid_role)}` : null;
-  const phaseText = phaseLabel(profile.phase, profile.week_in_phase).toUpperCase();
+  const reentry = profile.reentry_until_slot != null && today.slot_number <= profile.reentry_until_slot;
+  const phaseText = (reentry ? `BUILD-UP · RE-ENTRY WEEK ${Math.ceil(today.slot_number / 7)}` : phaseLabel(profile.phase, profile.week_in_phase).toUpperCase());
   const stopped = adjusted?.reason === 'pain_see_doctor';
   const skipped = today.status === 'skipped_unavailable';
   const isDeload = today.day_type === 'deload';
