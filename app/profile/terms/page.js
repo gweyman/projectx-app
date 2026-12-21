@@ -33,6 +33,7 @@ export default function TermsPage() {
         {row('LIABILITY WAIVER', at ? `Signed ${fmt(at)}` : 'Not signed')}
         {row('HEALTH CHECK', fmt(at))}
       </div>
+      <Link href="/terms" style={{ ...label, color: colors.white, textDecoration: 'underline' }}>READ THE FULL TEXT ›</Link>
       <div style={{ ...label, fontSize: 10, color: colors.muted }}>PLACEHOLDER · WORDING TO BE WRITTEN AND REVIEWED BY A LAWYER</div>
     </AppFrame>
   );

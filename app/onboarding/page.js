@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabaseClient';
 import { colors, fonts } from '@/lib/theme';
+import TermsText, { TERMS_VERSION } from '@/components/TermsText';
 import { localDateOffset, startDayLabel } from '@/lib/weekdays';
 import {
   SEASON_STATUS, SEASON_OPTIONS, SHUTDOWN_OPTIONS, SEASON_END_OPTIONS, GAMES_PER_WEEK_OPTIONS,
@@ -34,14 +35,14 @@ function Label({ children, mt = 20 }) {
 }
 
 // A choice button. `sub` is the small line under the title.
-function Chip({ label, sub, on, onClick, size = 16, align = 'center' }) {
+function Chip({ label, sub, on, onClick, size = 16, align = 'center', height }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={on}
       style={{
-        ...boxBase, flex: 1, padding: '10px 14px', cursor: 'pointer', display: 'flex', flexDirection: 'column',
+        ...boxBase, flex: 1, padding: '10px 14px', cursor: 'pointer', ...(height ? { height, minHeight: height } : {}), display: 'flex', flexDirection: 'column',
         justifyContent: 'center', alignItems: align === 'left' ? 'flex-start' : 'center', textAlign: align,
         border: on ? `2px solid ${colors.blue}` : boxBase.border, backgroundColor: on ? colors.blue : 'transparent',
       }}
@@ -85,7 +86,8 @@ function Field({ value, onChange, placeholder, type = 'text', focus = false, aut
   );
 }
 
-function Select({ value, onChange, children, flex = 1 }) {
+function Select({ value, onChange, children, flex = 'none' }) {
+  // Alone in a column it must not stretch (that left a gap under it); inside a Row, pass flex.
   return (
     <div style={{ position: 'relative', flex }}>
       <select
@@ -100,13 +102,14 @@ function Select({ value, onChange, children, flex = 1 }) {
   );
 }
 
-function CheckRow({ on, onToggle, children }) {
+function CheckRow({ on, onToggle, children, disabled = false }) {
   return (
     <button
       type="button"
-      onClick={onToggle}
+      onClick={disabled ? undefined : onToggle}
       aria-pressed={on}
-      style={{ ...boxBase, display: 'flex', alignItems: 'center', gap: 13, padding: '12px 14px', width: '100%', textAlign: 'left', cursor: 'pointer' }}
+      aria-disabled={disabled}
+      style={{ ...boxBase, display: 'flex', alignItems: 'center', gap: 13, padding: '12px 14px', width: '100%', textAlign: 'left', cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.45 : 1 }}
     >
       <span style={{ width: 22, height: 22, boxSizing: 'border-box', borderRadius: 3, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', border: on ? 'none' : `1px solid ${colors.edge}`, backgroundColor: on ? colors.blue : 'transparent', fontFamily: fonts.display, fontWeight: 800, fontSize: 18 }}>
         {on ? '✓' : ''}
@@ -171,6 +174,10 @@ export default function OnboardingPage() {
   const supabase = createClient();
 
   const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [readTerms, setReadTerms] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [atBottom, setAtBottom] = useState(false);
+  useEffect(() => { try { if (window.localStorage.getItem('px_terms_read') === TERMS_VERSION) setReadTerms(true); } catch {} }, []);
   const [agree, setAgree] = useState({ healthPain: '', healthDoctorNo: '', agreeTerms: false, agreeNotMedical: false, agreeWaiver: false, signedName: '' });
   const [parent, setParent] = useState({ name: '', email: '' });
   const [cleared, setCleared] = useState(false);
@@ -411,6 +418,28 @@ export default function OnboardingPage() {
     );
   }
 
+  // ---------- Reading the terms (the boxes stay locked until this has been read to the end) ----------
+  if (step === AGREE_STEP && reading) {
+    const done = () => {
+      try { window.localStorage.setItem('px_terms_read', TERMS_VERSION); } catch {}
+      setReadTerms(true);
+      setReading(false);
+    };
+    return (
+      <Shell>
+        <Heading title="Terms, privacy and waiver" sub="Read all of it. Scroll to the bottom to unlock the boxes." />
+        <div style={{ marginTop: 16 }}><TermsText onBottom={() => setAtBottom(true)} /></div>
+        <div style={{ ...mono, fontSize: 11, marginTop: 10, textAlign: 'center', color: atBottom ? colors.tan : colors.muted }}>{atBottom ? 'YOU REACHED THE END' : 'SCROLL TO THE BOTTOM TO CONTINUE'}</div>
+        <div style={{ marginTop: 16 }}>
+          <Row gap={12}>
+            <button type="button" onClick={() => setReading(false)} style={backBtn}>Back</button>
+            <button type="button" disabled={!atBottom} onClick={done} style={{ ...primaryBtn(!atBottom), flex: 1 }}>I have read it</button>
+          </Row>
+        </div>
+      </Shell>
+    );
+  }
+
   // ---------- Before your plan ----------
   if (step === AGREE_STEP) {
     const yn = (key) => (
@@ -428,10 +457,12 @@ export default function OnboardingPage() {
         <div style={{ fontSize: 16, lineHeight: 1.4, margin: '18px 0 10px' }}>Has a doctor told you not to exercise or play sports?</div>
         {yn('healthDoctorNo')}
         <Label mt={26}>AGREEMENTS</Label>
+        <button type="button" onClick={() => { setAtBottom(false); setReading(true); }} style={{ ...backBtn, width: '100%', fontSize: 20, marginBottom: 10 }}>{readTerms ? 'Read the terms again' : 'Read the terms, privacy and waiver'}</button>
+        {!readTerms && <div style={{ fontSize: 14, lineHeight: 1.4, marginBottom: 10, color: colors.muted }}>You need to read all of it before you can tick these boxes.</div>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <CheckRow on={agree.agreeTerms} onToggle={() => setAgree((a) => ({ ...a, agreeTerms: !a.agreeTerms }))}>I agree to the Terms of Use and Privacy Policy.</CheckRow>
-          <CheckRow on={agree.agreeNotMedical} onToggle={() => setAgree((a) => ({ ...a, agreeNotMedical: !a.agreeNotMedical }))}>I understand TRO is not medical advice and does not replace a doctor.</CheckRow>
-          <CheckRow on={agree.agreeWaiver} onToggle={() => setAgree((a) => ({ ...a, agreeWaiver: !a.agreeWaiver }))}>I accept the risks of throwing and release TRO from liability.</CheckRow>
+          <CheckRow disabled={!readTerms} on={agree.agreeTerms} onToggle={() => setAgree((a) => ({ ...a, agreeTerms: !a.agreeTerms }))}>I agree to the Terms of Use and Privacy Policy.</CheckRow>
+          <CheckRow disabled={!readTerms} on={agree.agreeNotMedical} onToggle={() => setAgree((a) => ({ ...a, agreeNotMedical: !a.agreeNotMedical }))}>I understand TRO is not medical advice and does not replace a doctor.</CheckRow>
+          <CheckRow disabled={!readTerms} on={agree.agreeWaiver} onToggle={() => setAgree((a) => ({ ...a, agreeWaiver: !a.agreeWaiver }))}>I accept the risks of throwing and release TRO from liability.</CheckRow>
         </div>
         <Label>TYPE YOUR FULL NAME TO SIGN</Label>
         <Row>
@@ -534,7 +565,7 @@ export default function OnboardingPage() {
         <>
           <Label>TOP MOUND VELOCITY</Label>
           <Row>
-            <Select value={form.velocity === UNKNOWN ? '' : form.velocity} onChange={(v) => set('velocity', v)}>
+            <Select flex={1} value={form.velocity === UNKNOWN ? '' : form.velocity} onChange={(v) => set('velocity', v)}>
               <option value="">Choose…</option>
               {velocityChoices().map((v) => <option key={v} value={v}>{v}</option>)}
             </Select>
@@ -547,7 +578,7 @@ export default function OnboardingPage() {
           </Select>
           <Label>LONGEST LONG TOSS DISTANCE</Label>
           <Row>
-            <Select value={form.longTossMax === UNKNOWN ? '' : form.longTossMax} onChange={(v) => setForm((f) => ({ ...f, longTossMax: v, longTossRecency: '' }))}>
+            <Select flex={1} value={form.longTossMax === UNKNOWN ? '' : form.longTossMax} onChange={(v) => setForm((f) => ({ ...f, longTossMax: v, longTossRecency: '' }))}>
               <option value="">Choose…</option>
               {longTossChoices().map((d) => <option key={d} value={String(d)}>{d} ft</option>)}
             </Select>
@@ -594,7 +625,7 @@ export default function OnboardingPage() {
       {step === 5 && (
         <>
           <Label>EQUIPMENT YOU HAVE</Label>
-          <Grid items={EQUIPMENT_OPTIONS} per={2} render={(v) => <Chip key={v} label={v} size={15} on={form.equipment.includes(v)} onClick={() => toggleEquip(v)} />} />
+          <Grid items={EQUIPMENT_OPTIONS} per={2} render={(v) => <Chip key={v} label={v} size={15} height={64} on={form.equipment.includes(v)} onClick={() => toggleEquip(v)} />} />
           <Label>EVER DONE A STRUCTURED THROWING PROGRAM?</Label>
           <Select value={form.veloProg} onChange={(v) => set('veloProg', v)}>
             <option value="">Choose…</option>
