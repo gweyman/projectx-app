@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { useRouter } from 'next/navigation';
-import { daysForSlot, dayLabel, dayCode, dayTone, isRestSlot, isMissedLog, phaseLabel, parseLocalDate, WEEKDAY_SHORT, postJson } from '@/lib/dayTypes';
+import { daysForSlot, dayLabel, dayCode, dayTone, isRestSlot, isMissedLog, isFutureDay, startsLabel, phaseLabel, parseLocalDate, WEEKDAY_SHORT, postJson } from '@/lib/dayTypes';
 import { colors, fonts, label, box, display, btnDark, btnOutline } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
 import Workout from '@/components/Workout';
@@ -113,11 +113,12 @@ export default function DashboardPage() {
     );
   }
 
+  const notYet = isFutureDay(today.scheduled_date);
   const rest = isRestSlot(today);
   const checked = today.pre_soreness != null;
   const adjusted = today.soreness_adjustment;
   const todayDate = slotDate(today, 0);
-  const todayLine = `TODAY · ${WEEKDAY_SHORT[todayDate.getDay()]} ${MONTHS[todayDate.getMonth()]} ${todayDate.getDate()}`;
+  const todayLine = `${notYet ? 'FIRST DAY' : 'TODAY'} · ${WEEKDAY_SHORT[todayDate.getDay()]} ${MONTHS[todayDate.getMonth()]} ${todayDate.getDate()}`;
   // The next seven days show the day type only. Targets are set two slots
   // ahead, and later days can change with how sessions go.
   const week = slots.slice(0, 7);
@@ -151,9 +152,9 @@ export default function DashboardPage() {
     }
   }
 
-  const canSkip = !rest && today.status === 'confirmed' && today.day_type !== 'game' && adjusted?.reason !== 'pain_see_doctor';
+  const canSkip = !notYet && !rest && today.status === 'confirmed' && today.day_type !== 'game' && adjusted?.reason !== 'pain_see_doctor';
   const dayKey = `${today.id}:${new Date().toDateString()}`;
-  const missed = isMissedLog(today) && snoozed !== dayKey && !onTimeOff(today);
+  const missed = !notYet && isMissedLog(today) && snoozed !== dayKey && !onTimeOff(today);
   const missedDate = slotDate(today, 0);
   function snooze() {
     try { window.sessionStorage.setItem('px_missed_snooze', dayKey); } catch {}
@@ -177,7 +178,17 @@ export default function DashboardPage() {
   const kicker = (t) => <div style={label}>{t}</div>;
   const outlineLink = { ...btnDark(false), border: `2px solid ${colors.white}` };
   let hero;
-  if (stopped) {
+  if (notYet) {
+    hero = (
+      <div style={heroBox}>
+        {kicker('YOUR PROGRAM STARTS')}
+        {bigName(`Starts ${startsLabel(today.scheduled_date)}`)}
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '22px', letterSpacing: '0.04em' }}>FIRST DAY · {todayName.toUpperCase()}</div>
+        <p style={{ margin: 0, fontSize: '16px', lineHeight: 1.5 }}>You picked {startsLabel(today.scheduled_date) === 'tomorrow' ? 'tomorrow' : startsLabel(today.scheduled_date)} as Day 1, so there is nothing to throw today. Come back then and your first session will be ready.</p>
+        <div style={label}>{todayLine}</div>
+      </div>
+    );
+  } else if (stopped) {
     hero = (
       <div style={heroBox}>
         {kicker('PAIN FLAGGED TWICE')}
@@ -296,11 +307,11 @@ export default function DashboardPage() {
       {actionError && <p style={{ margin: 0, fontSize: '14px', color: colors.error }}>{actionError}</p>}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '13px', letterSpacing: '0.08em' }}>NEXT 7 DAYS</div>
+        <div style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '13px', letterSpacing: '0.08em' }}>{notYet ? 'YOUR FIRST 7 DAYS' : 'NEXT 7 DAYS'}</div>
         <div style={{ display: 'flex', gap: '5px' }}>
           {week.map((s, i) => {
             const d = slotDate(s, i);
-            const isToday = i === 0;
+            const isToday = i === 0 && !notYet;
             const code = dayCode(s.day_type, s.slot_number, daysForSlot(profile, s.slot_number), s.hybrid_role);
             const off = s.day_type === 'off';
             const tone = dayTone(s.day_type);

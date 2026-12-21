@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
-import { daysForSlot, dayLabel, isRestSlot, postJson, isPastDay, parseLocalDate, WEEKDAY_SHORT } from '@/lib/dayTypes';
+import { daysForSlot, dayLabel, isRestSlot, isFutureDay, postJson, isPastDay, parseLocalDate, WEEKDAY_SHORT } from '@/lib/dayTypes';
 import { colors, fonts } from '@/lib/theme';
 import Flow, { mono, bigTitle, redBtn, whiteBtn, Scale } from '@/components/Flow';
 import { savePendingLog } from '@/lib/pendingLog';
@@ -75,7 +75,7 @@ export default function ReportPage() {
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const late = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('late') === '1';
   const lateOk = late && !!today && isPastDay(today.scheduled_date);
-  const reportable = profile?.program_ready && today && !isRestSlot(today) && (today.pre_soreness != null || lateOk);
+  const reportable = profile?.program_ready && today && !isFutureDay(today.scheduled_date) && !isRestSlot(today) && (today.pre_soreness != null || lateOk);
 
   if (!reportable) {
     return (

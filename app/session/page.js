@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
-import { daysForSlot, dayLabel, isRestSlot, postJson } from '@/lib/dayTypes';
+import { daysForSlot, dayLabel, isRestSlot, isFutureDay, startsLabel, postJson } from '@/lib/dayTypes';
 import { colors, fonts } from '@/lib/theme';
 import Flow, { mono, bigTitle, redBtn, Scale } from '@/components/Flow';
 import { WARMUP, COOLDOWN, COOLDOWN_NOTE, drillLine } from '@/lib/drills';
@@ -78,6 +78,17 @@ export default function SessionPage() {
       <Flow>
         <p style={{ fontSize: 16 }}>Your program isn&apos;t set up yet.</p>
         <Link href="/onboarding" style={redBtn(false)}>Finish setup</Link>
+      </Flow>
+    );
+  }
+
+  if (isFutureDay(today.scheduled_date)) {
+    return (
+      <Flow>
+        <div style={mono}>NOT YET</div>
+        <h1 style={bigTitle(56)}>Starts<br /><span style={{ color: colors.tan }}>{startsLabel(today.scheduled_date)}</span></h1>
+        <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>Your first day is {startsLabel(today.scheduled_date)}, so there is no session to do yet. Come back then.</p>
+        <div style={{ marginTop: 'auto' }}><Link href="/dashboard" style={redBtn(false)}>Back to home</Link></div>
       </Flow>
     );
   }
