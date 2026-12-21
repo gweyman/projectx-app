@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { useAthleteData } from '@/lib/hooks/useAthleteData';
 import { createClient } from '@/lib/supabaseClient';
 import { daysForSlot, dayCode, dayTone } from '@/lib/dayTypes';
+import { projectDays, lastPreviewDate } from '@/lib/calendarProjection';
 import { colors, fonts, label } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
 
@@ -27,6 +28,20 @@ export default function CalendarPage() {
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() });
   const [rows, setRows] = useState(null);
+  const [plan, setPlan] = useState(null); // { profile, last } for the four week preview
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    const supabase = createClient();
+    Promise.all([
+      supabase.from('profiles').select('phase, phase_start_slot, days_per_week, prev_days_per_week, days_change_slot, hybrid_graduated, shutdown, reentry_until_slot').eq('id', user.id).maybeSingle(),
+      supabase.from('sessions').select('slot_number, scheduled_date').eq('profile_id', user.id).order('slot_number', { ascending: false }).limit(1),
+    ]).then(([{ data: prof }, { data: last }]) => {
+      if (active && prof && last && last[0]) setPlan({ profile: prof, last: last[0] });
+    });
+    return () => { active = false; };
+  }, [user?.id]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -46,6 +61,12 @@ export default function CalendarPage() {
       active = false;
     };
   }, [user?.id, ym.y, ym.m]);
+
+  const todayStr = key(now.getFullYear(), now.getMonth(), now.getDate());
+  const preview = useMemo(
+    () => (plan ? projectDays(plan.profile, plan.last.slot_number, String(plan.last.scheduled_date).slice(0, 10), lastPreviewDate(todayStr)) : {}),
+    [plan, todayStr]
+  );
 
   if (authLoading || loading) return null;
 
@@ -86,6 +107,19 @@ export default function CalendarPage() {
           const isToday = k === todayKey;
           const past = k < todayKey;
           const base = { height: '58px', boxSizing: 'border-box', borderRadius: '3px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px' };
+          if (!r && preview[k] && k >= todayKey) {
+            const pv = preview[k];
+            const pOff = pv.day_type === 'off';
+            const pTone = dayTone(pv.day_type);
+            return (
+              <div key={k} style={{ ...base, border: `1px dashed ${colors.line}`, opacity: 0.55 }}>
+                <div style={{ fontFamily: fonts.mono, fontSize: '11px', color: colors.muted }}>{d}</div>
+                <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '20px', lineHeight: 1, color: pTone }}>
+                  {pOff ? '—' : dayCode(pv.day_type, pv.slot, daysForSlot(plan.profile, pv.slot), pv.hybrid)}
+                </div>
+              </div>
+            );
+          }
           if (!r) {
             return (
               <div key={k} style={{ ...base, border: '1px dashed #2A2522' }}>
@@ -124,7 +158,7 @@ export default function CalendarPage() {
         ))}
       </div>
       <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.5, color: colors.muted }}>
-        Your plan rolls forward 7 days at a time and adjusts after every session, so days further out stay blank until they are planned.
+        Faded days are a look ahead. They can change based on how your sessions go.
       </p>
     </AppFrame>
   );
