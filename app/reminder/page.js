@@ -16,14 +16,14 @@ export default function ReminderPage() {
   const { user, loading } = useRequireAuth();
   const [on, setOn] = useState(true);
   const [time, setTime] = useState('18:30');
-  const [how, setHow] = useState('email');
+  const [how, setHow] = useState('push');
   const [ready, setReady] = useState(false);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!user?.id) return;
     createClient().from('profiles').select('reminder_on, reminder_time, reminder_channel').eq('id', user.id).maybeSingle().then(({ data }) => {
-      if (data?.reminder_time) { setOn(!!data.reminder_on); setTime(data.reminder_time); setHow(data.reminder_channel ?? 'email'); }
+      if (data?.reminder_time) { setOn(!!data.reminder_on); setTime(data.reminder_time); setHow(data.reminder_channel ?? 'push'); }
       setReady(true);
     });
   }, [user?.id]);
