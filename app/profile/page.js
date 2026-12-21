@@ -11,6 +11,7 @@ import { ARM_OPTIONS, POSITION_OPTIONS, LEVEL_OPTIONS, GOAL_CHOICES, DAYS_OPTION
 import { checkNumbers, checkProfileEdit } from '@/lib/profileEdit';
 import { colors, fonts, label } from '@/lib/theme';
 import AppFrame from '@/components/AppFrame';
+import DateField from '@/components/DateField';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const SEASON = { in_season: 'IN', between_seasons: 'BETWEEN', shut_down: 'SHUT DOWN' };
@@ -135,10 +136,7 @@ export default function ProfilePage() {
       <Section title="SEASON">
         <Field name="STATUS"><div style={{ ...inputBox, display: 'flex', alignItems: 'center', color: colors.muted }}>{SEASON[d.season_status] ?? '—'}</div></Field>
         <Field name="FIRST GAME">
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input type="date" style={{ ...inputBox, flex: 1, minWidth: 0 }} value={form.gameDate} onChange={(e) => set('gameDate', e.target.value)} />
-            <button type="button" disabled={!form.gameDate} onClick={() => set('gameDate', '')} style={{ height: 48, padding: '0 16px', borderRadius: 3, border: `1px solid ${colors.edge}`, backgroundColor: 'transparent', color: colors.white, fontFamily: fonts.display, fontWeight: 800, fontSize: 18, letterSpacing: '0.06em', cursor: form.gameDate ? 'pointer' : 'not-allowed', opacity: form.gameDate ? 1 : 0.4 }}>CLEAR</button>
-          </div>
+          <DateField value={form.gameDate} onChange={(v) => set('gameDate', v)} inputStyle={inputBox} />
           <span style={{ ...label, fontSize: 10, color: colors.muted }}>{form.gameDate ? 'TAP CLEAR, THEN SAVE, TO REMOVE IT.' : 'NO GAME SET. LEAVE IT BLANK IF YOU DON’T HAVE ONE.'}</span>
         </Field>
       </Section>

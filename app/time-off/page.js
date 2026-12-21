@@ -6,6 +6,7 @@ import { useRequireAuth } from '@/lib/hooks/useRequireAuth';
 import { createClient } from '@/lib/supabaseClient';
 import { parseLocalDate } from '@/lib/dayTypes';
 import { colors, fonts } from '@/lib/theme';
+import DateField from '@/components/DateField';
 import Flow, { mono, bigTitle, redBtn } from '@/components/Flow';
 
 // Board: Time off. Days the athlete tells us about ahead are skipped for them (the dashboard does the
@@ -56,8 +57,8 @@ export default function TimeOffPage() {
       <Link href="/profile" style={{ ...mono, color: colors.white, textDecoration: 'none' }}>← PROFILE</Link>
       <h1 style={bigTitle(48)}>Time off</h1>
       <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>Away for a trip, finals or a family week? Tell us ahead and we will plan around it.</p>
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span style={mono}>FIRST DAY OFF</span><input type="date" min={todayStr()} value={start} onChange={(e) => { setStart(e.target.value); if (!end || end < e.target.value) setEnd(e.target.value); }} style={input} /></label>
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span style={mono}>LAST DAY OFF</span><input type="date" min={start || todayStr()} value={end} onChange={(e) => setEnd(e.target.value)} style={input} /></label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span style={mono}>FIRST DAY OFF</span><DateField min={todayStr()} value={start} onChange={(v) => { setStart(v); if (v && (!end || end < v)) setEnd(v); }} inputStyle={input} /></label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span style={mono}>LAST DAY OFF</span><DateField min={start || todayStr()} value={end} onChange={setEnd} inputStyle={input} /></label>
       <div>
         <div style={mono}>WHY? (OPTIONAL)</div>
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>

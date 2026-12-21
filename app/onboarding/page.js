@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabaseClient';
 import { colors, fonts } from '@/lib/theme';
+import DateField from '@/components/DateField';
 import TermsText, { TERMS_VERSION } from '@/components/TermsText';
 import { localDateOffset, startDayLabel } from '@/lib/weekdays';
 import {
@@ -546,13 +547,7 @@ export default function OnboardingPage() {
           {form.seasonStatus && !inSeason && (
             <>
               <Label>FIRST GAME</Label>
-              <input
-                type="date"
-                disabled={form.noSeason}
-                value={form.gameDate}
-                onChange={(e) => set('gameDate', e.target.value)}
-                style={{ ...boxBase, width: '100%', padding: '0 16px', fontSize: '19px', outline: 'none', opacity: form.noSeason ? 0.4 : 1, colorScheme: 'dark' }}
-              />
+              <DateField value={form.gameDate} onChange={(v) => set('gameDate', v)} disabled={form.noSeason} height={54} inputStyle={{ ...boxBase, padding: '0 16px', fontSize: '19px', outline: 'none', opacity: form.noSeason ? 0.4 : 1 }} />
               <div style={{ marginTop: 8 }}>
                 <Row><Chip label={NO_SEASON_LABEL} on={form.noSeason} onClick={() => setForm((f) => ({ ...f, noSeason: !f.noSeason, gameDate: '' }))} /></Row>
               </div>
