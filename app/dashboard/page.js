@@ -235,8 +235,7 @@ export default function DashboardPage() {
         </div>
         <Workout session={today} moundFt={profile?.mound_distance_ft ?? null} />
         {first && (
-          <div><div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '22px', letterSpacing: '0.04em' }}>WELCOME, {String(profile.first_name ?? '').toUpperCase()}</div>
-            <p style={{ margin: '6px 0 0', fontSize: '15px', lineHeight: 1.5 }}>This is your first session, so keep it easy. Check in on how your arm feels, throw, then log it. Your plan builds from there.</p></div>
+          <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5 }}>This is your first session, so keep it easy. Check in on how your arm feels, throw, then log it. Your plan builds from there.</p>
         )}
         {adjusted?.message && !stopped && <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.5, color: colors.amber }}>{adjusted.message}</p>}
         {done ? (
@@ -278,6 +277,9 @@ export default function DashboardPage() {
             {pendingMsg && <button type="button" onClick={() => { clearPendingLog(user.id); setPending(false); setPendingMsg(null); }} style={{ ...btnOutline, minHeight: '44px', fontSize: '16px' }}>Discard</button>}
           </div>
         </div>
+      )}
+      {profile.first_name && (
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: '30px', letterSpacing: '0.04em', lineHeight: 1, textTransform: 'uppercase' }}>Welcome, {profile.first_name}</div>
       )}
       {hero}
 

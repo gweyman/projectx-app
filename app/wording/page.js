@@ -18,6 +18,8 @@ const esc = (s) => s.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
 const lineRegex = (text) => new RegExp(`^${norm(text).split(/\$\{[^}]*\}/).map(esc).join('.*')}$`);
 const hasHole = (t) => /\$\{/.test(t);
 
+const ALL_LINES = WORDING_SCREENS.flatMap((sc) => sc.lines.map(([t]) => ({ screen: sc.name, text: t, re: lineRegex(t) })));
+
 const isLabel = (t) => t === t.toUpperCase() && /[A-Z]/.test(t) && t.length <= 44;
 const isBody = (t) => t.length > 44 || /[.?!]$/.test(t);
 function lineStyle(t) {
@@ -115,7 +117,7 @@ export default function WordingPage() {
   function EditBox() {
     if (!picked) return null;
     const { screen: sn, text } = picked;
-    const where = WORDING_SCREENS.find((s) => s.name === sn)?.lines.find((l) => l[0] === text)?.[1] || '';
+    const where = WORDING_SCREENS.find((s) => s.name === sn)?.lines.find((l) => l[0] === text)?.[1] || 'NOT IN MY LIST YET. I WILL FIND IT IN THE CODE.';
     return (
       <div style={{ margin: '12px 0', padding: 12, border: `1px solid ${colors.tan}`, borderRadius: 6, backgroundColor: colors.card }}>
         <div style={{ fontFamily: fonts.mono, fontSize: 11, color: colors.tan, marginBottom: 6 }}>CHANGING ON {sn.toUpperCase()}</div>
@@ -188,7 +190,7 @@ export default function WordingPage() {
           </div>
           <RealFrame src={src} mode={mode} edits={edits} screen={screen}
             onRoute={(path) => { const i = screenForPath(path); if (i >= 0) setScreenIdx(i); }}
-            onPick={(text) => pick(screen.name, text)} />
+            onPick={(sn, text) => pick(sn, text)} />
           {EditBox()}
           <p style={{ marginTop: 12, fontFamily: fonts.mono, fontSize: 11, lineHeight: 1.5, color: colors.quiet }}>
             TAP TO EDIT TEXT: TAP ANY WORDS IN THE SCREEN TO CHANGE THEM. BUTTONS DO NOT RUN IN THIS MODE. USE THE SCREEN: TAP AND SCROLL LIKE THE REAL APP TO GET TO OTHER STATES, THEN SWITCH BACK. LINES THAT ONLY APPEAR SOMETIMES (ERRORS, POP-UPS) ARE IN THE LIST VIEW.
@@ -245,18 +247,41 @@ function RealFrame({ src, mode, edits, screen, onRoute, onPick }) {
     let timer = null;
     let hovered = null;
     let doc = null;
+    let poll = null;
 
-    const lines = () => live.current.screen.lines.map(([text]) => ({ text, re: lineRegex(text) }));
-
-    function findLine(el) {
-      const ls = lines();
-      for (let e = el, d = 0; e && d < 6 && e !== doc.body; e = e.parentElement, d += 1) {
-        const t = norm(e.textContent);
-        if (!t || t.length > 400) continue;
-        const hit = ls.find((l) => l.re.test(t));
-        if (hit) return { el: e, line: hit };
-      }
+    const matchIn = (t, prefer) => {
+      const hits = ALL_LINES.filter((l) => l.re.test(t));
+      return hits.find((l) => l.screen === prefer) || hits[0] || null;
+    };
+    const firstText = (el) => {
+      const w = doc.createTreeWalker(el, 4);
+      while (w.nextNode()) { if (norm(w.currentNode.nodeValue).length >= 2) return w.currentNode; }
       return null;
+    };
+    // The words under the finger or pointer: a known line if it matches, else the words as they are.
+    function resolve(ev) {
+      let node = null;
+      try {
+        if (doc.caretRangeFromPoint) { const r = doc.caretRangeFromPoint(ev.clientX, ev.clientY); node = r && r.startContainer; }
+        else if (doc.caretPositionFromPoint) { const p = doc.caretPositionFromPoint(ev.clientX, ev.clientY); node = p && p.offsetNode; }
+      } catch (e) { node = null; }
+      if (!node || node.nodeType !== 3) node = ev.target && ev.target.nodeType === 1 ? firstText(ev.target) : null;
+      if (!node || !node.parentElement) return null;
+      const box = node.parentElement.getBoundingClientRect();
+      if (ev.clientX < box.left - 4 || ev.clientX > box.right + 4 || ev.clientY < box.top - 4 || ev.clientY > box.bottom + 4) return null;
+      const raw = norm(node.__orig !== undefined ? node.__orig : node.nodeValue);
+      if (raw.length < 2) return null;
+      const prefer = live.current.screen.name;
+      let hit = matchIn(raw, prefer);
+      if (hit) return { el: node.parentElement, screen: hit.screen, text: hit.text };
+      for (let e = node.parentElement, d = 0; e && d < 4 && e !== doc.body; e = e.parentElement, d += 1) {
+        const t = norm(e.textContent);
+        if (t.length > 400) break;
+        hit = matchIn(t, prefer);
+        if (hit) return { el: e, screen: hit.screen, text: hit.text };
+      }
+      if (/^[\d\s.:,\-\u2013\u2014\u00b7/%]+$/.test(raw)) return null;
+      return { el: node.parentElement, screen: prefer, text: raw };
     }
 
     function applyEdits() {
@@ -287,12 +312,12 @@ function RealFrame({ src, mode, edits, screen, onRoute, onPick }) {
       if (live.current.mode !== 'edit') return;
       ev.preventDefault();
       ev.stopPropagation();
-      const hit = findLine(ev.target);
-      if (hit) live.current.onPick(hit.line.text);
+      const hit = resolve(ev);
+      if (hit) live.current.onPick(hit.screen, hit.text);
     }
     function onOver(ev) {
       if (live.current.mode !== 'edit') return;
-      const hit = findLine(ev.target);
+      const hit = resolve(ev);
       if (hovered && hovered !== (hit && hit.el)) { hovered.style.outline = ''; hovered = null; }
       if (hit) { hovered = hit.el; hit.el.style.outline = '2px dashed #FFD60A'; }
     }
@@ -307,6 +332,13 @@ function RealFrame({ src, mode, edits, screen, onRoute, onPick }) {
         obs = new MutationObserver(schedule);
         obs.observe(doc.body, { childList: true, subtree: true, characterData: true });
         applyEdits();
+        let lastPath = frame.contentWindow.location.pathname;
+        poll = setInterval(() => {
+          try {
+            const p = frame.contentWindow.location.pathname;
+            if (p !== lastPath) { lastPath = p; live.current.onRoute(p); }
+          } catch (e) { /* ignore */ }
+        }, 600);
       } catch (e) { /* frame not readable */ }
     }
 
@@ -315,6 +347,7 @@ function RealFrame({ src, mode, edits, screen, onRoute, onPick }) {
     return () => {
       frame.removeEventListener('load', attach);
       clearTimeout(timer);
+      clearInterval(poll);
       if (obs) obs.disconnect();
       if (doc) { doc.removeEventListener('click', onClick, true); doc.removeEventListener('mouseover', onOver, true); }
     };
