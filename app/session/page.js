@@ -179,7 +179,7 @@ export default function SessionPage() {
           )}
           {(dist != null || velo != null) && (
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-              {dist != null && (<><span style={mono}>AT</span><span style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 58, lineHeight: 1 }}>{dist}</span><span style={mono}>FT</span></>)}
+              {dist != null && (<><span style={{ ...mono, textTransform: 'lowercase', fontSize: 12 }}>at</span><span style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 58, lineHeight: 1 }}>{dist}</span><span style={mono}>FT</span></>)}
               {dist != null && velo != null && <span style={{ fontFamily: fonts.display, fontSize: 40 }}>/</span>}
               {velo != null && (<><span style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 58, lineHeight: 1 }}>{velo}</span><span style={mono}>MPH</span></>)}
             </div>
