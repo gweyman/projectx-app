@@ -109,6 +109,14 @@ export default function CalendarPage() {
           const base = { height: '58px', boxSizing: 'border-box', borderRadius: '3px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px' };
           if (!r && preview[k] && k >= todayKey) {
             const pv = preview[k];
+            if (pv.day_type === 'new_phase') {
+              return (
+                <div key={k} style={{ ...base, border: `1px solid ${colors.tan}`, opacity: 0.9 }}>
+                  <div style={{ fontFamily: fonts.mono, fontSize: '11px', color: colors.muted }}>{d}</div>
+                  <div style={{ fontFamily: fonts.mono, fontWeight: 600, fontSize: '8px', lineHeight: 1.1, textAlign: 'center', color: colors.tan, letterSpacing: '0.04em' }}>NEW<br />PHASE</div>
+                </div>
+              );
+            }
             const pOff = pv.day_type === 'off';
             const pTone = dayTone(pv.day_type);
             return (
@@ -158,7 +166,7 @@ export default function CalendarPage() {
         ))}
       </div>
       <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.5, color: colors.muted }}>
-        Faded days are a look ahead. They can change based on how your sessions go.
+        Faded days are a look ahead. They can change based on how your sessions go.{Object.values(preview).some((p) => p.day_type === 'new_phase') && ' NEW PHASE marks where your plan changes.'}
       </p>
     </AppFrame>
   );

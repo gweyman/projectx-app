@@ -30,4 +30,20 @@ describe('calendar preview', () => {
     expect(CALENDAR_DAYS).toBe(28);
     expect(projectDays(null, 7, '2026-12-28', '2027-01-10')).toEqual({});
   });
+  it('marks NEW PHASE after the fourth Output week and stops', () => {
+    const p = { ...base, phase: 'output', days_per_week: '4 days', phase_start_slot: 8 };
+    // Output began at slot 8, so its fourth week ends at slot 35. Slot 36 is the break.
+    const out = projectDays(p, 30, '2027-01-10', '2027-02-14');
+    const days = Object.entries(out);
+    const last = days[days.length - 1];
+    expect(last[1].day_type).toBe('new_phase');
+    expect(last[1].slot).toBe(36);
+    expect(days.filter(([, d]) => d.day_type === 'new_phase')).toHaveLength(1);
+  });
+  it('does not mark a break in Build-up or Bullpen', () => {
+    for (const phase of ['buildup', 'bullpen']) {
+      const out = projectDays({ ...base, phase }, 7, '2026-12-28', '2027-01-24');
+      expect(Object.values(out).some((d) => d.day_type === 'new_phase')).toBe(false);
+    }
+  });
 });
